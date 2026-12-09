@@ -1,4 +1,4 @@
-import { generateId } from '../services/deviceContext';
+import { generateId, isEffectiveOnline } from '../services/deviceContext';
 import { idbStore } from '../services/idbStore';
 import { haversineDistanceKm } from '../services/member3Bridge';
 import type {
@@ -195,8 +195,7 @@ async function emitBroadcasts(broadcast = true): Promise<void> {
 }
 
 function isOnline(): boolean {
-  if (typeof navigator === 'undefined') return true;
-  return navigator.onLine;
+  return isEffectiveOnline();
 }
 
 async function enqueueSync(
@@ -583,6 +582,27 @@ export const localSharedDb: CommandDataService = {
         status: 'available',
         assignedIncidentId: undefined,
         etaMinutes: undefined,
+        version: resource.version + 1,
+        updatedAt: new Date().toISOString()
+      };
+      await putCmdRecord(STORES.RESOURCES, updated);
+      await emitResources();
+      return updated;
+    });
+  },
+
+  async setResourceStatus(
+    resourceId: string,
+    status: ResourceUnit['status']
+  ): Promise<ResourceUnit> {
+    return withTransactionLock(async () => {
+      await ensureResourcesInitialized();
+      const resource = await getCmdRecord<ResourceUnit>(STORES.RESOURCES, resourceId);
+      if (!resource) throw new Error(`Resource ${resourceId} not found`);
+      const updated: ResourceUnit = {
+        ...resource,
+        status,
+        assignedIncidentId: status === 'available' || status === 'maintenance' ? undefined : resource.assignedIncidentId,
         version: resource.version + 1,
         updatedAt: new Date().toISOString()
       };

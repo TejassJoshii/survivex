@@ -2,6 +2,8 @@ import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { beforeEach, vi } from 'vitest';
 import { clearCommandStoreForTests } from '../member2/localSharedDb';
+import { clearGridStoreForTests } from '../member3/shelterGridStore';
+import { setSimulatedOfflineMode } from '../services/deviceContext';
 import { idbStore } from '../services/idbStore';
 import {
   registerMember2Service,
@@ -18,12 +20,23 @@ vi.mock('html5-qrcode', () => ({
   }))
 }));
 
+// Mock ResizeObserver for Recharts ResponsiveContainer in jsdom
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 beforeEach(async () => {
+  setSimulatedOfflineMode(false);
   registerMember2Service(null);
   registerMember2Transport(null);
   registerMember3Service(null);
   await idbStore.clearAllForTests();
   await clearCommandStoreForTests();
+  await clearGridStoreForTests();
 
   Object.defineProperty(window.navigator, 'vibrate', {
     configurable: true,

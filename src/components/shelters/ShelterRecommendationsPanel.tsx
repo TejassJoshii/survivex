@@ -1,16 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { Accessibility, Building2, HeartHandshake, MapPin, Phone } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Accessibility,
+  AlertTriangle,
+  Building2,
+  HeartHandshake,
+  MapPin,
+  Navigation,
+  Phone
+} from 'lucide-react';
 import { useAegis } from '../../context/AegisContext';
+import { computeSafeRoute } from '../../member3/routingEngine';
 import { captureBestLocation } from '../../services/deviceContext';
 import { member3ShelterBridge } from '../../services/member3Bridge';
-import type { ShelterRecommendation } from '../../shared/contracts';
+import type { SafeRouteResult, ShelterRecommendation } from '../../shared/contracts';
 
 export const ShelterRecommendationsPanel: React.FC = () => {
-  const { activeIncident, lowPowerMode, t } = useAegis();
+  const {
+    activeIncident,
+    lowPowerMode,
+    t,
+    shelters: gridShelters,
+    hazards,
+    roadGraph
+  } = useAegis();
   const [shelters, setShelters] = useState<ShelterRecommendation[]>([]);
   const [needsMedical, setNeedsMedical] = useState(false);
   const [needsAccessibility, setNeedsAccessibility] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [originCoords, setOriginCoords] = useState<{ lat: number; lng: number }>({
+    lat: 18.5204,
+    lng: 73.8567
+  });
+  const [routeTargetId, setRouteTargetId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -21,6 +42,10 @@ export const ShelterRecommendationsPanel: React.FC = () => {
           activeIncident?.location && activeIncident.location.lat !== null
             ? activeIncident.location
             : await captureBestLocation({ lowPowerMode });
+
+        if (active && loc.lat !== null && loc.lng !== null) {
+          setOriginCoords({ lat: loc.lat, lng: loc.lng });
+        }
 
         const list = await member3ShelterBridge.getRecommendedShelters({
           lat: loc.lat,
@@ -39,7 +64,21 @@ export const ShelterRecommendationsPanel: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [activeIncident, lowPowerMode, needsMedical, needsAccessibility]);
+  }, [activeIncident, lowPowerMode, needsMedical, needsAccessibility, gridShelters, hazards]);
+
+  const previewRoute: SafeRouteResult | null = useMemo(() => {
+    if (!routeTargetId || !roadGraph) return null;
+    const target = shelters.find((s) => s.id === routeTargetId);
+    if (!target) return null;
+    return computeSafeRoute({
+      originLat: originCoords.lat,
+      originLng: originCoords.lng,
+      originLabel: activeIncident ? `SOS ${activeIncident.id}` : 'Current Location',
+      shelter: target,
+      graph: roadGraph,
+      hazards
+    });
+  }, [routeTargetId, roadGraph, shelters, originCoords, activeIncident, hazards]);
 
   return (
     <div className="space-y-4">
@@ -83,6 +122,21 @@ export const ShelterRecommendationsPanel: React.FC = () => {
           <span>Wheelchair Accessible</span>
         </button>
       </div>
+
+      {previewRoute && (
+        <div
+          data-testid="citizen-saferoute-preview"
+          className="rounded-2xl border border-cyan-500/40 bg-cyan-500/10 p-3 text-xs"
+        >
+          <p className="font-bold text-cyan-200">
+            <Navigation className="mr-1 inline h-3.5 w-3.5" />
+            {previewRoute.status === 'route_found'
+              ? `Route to ${previewRoute.destinationShelterName}: ${previewRoute.pathNodeNames.join(' → ')} (${previewRoute.totalDistanceKm} km, ~${previewRoute.estimatedMinutes} min)`
+              : `No clear road path found to ${previewRoute.destinationShelterName}`}
+          </p>
+          <p className="mt-1 text-[10px] text-amber-200">{previewRoute.disclaimer}</p>
+        </div>
+      )}
 
       {loading ? (
         <div className="rounded-2xl border border-aegis-border p-6 text-center text-xs text-slate-400">
@@ -144,6 +198,13 @@ export const ShelterRecommendationsPanel: React.FC = () => {
                 </div>
               </div>
 
+              {shelter.resupplyWarnings && shelter.resupplyWarnings.length > 0 && (
+                <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                  <AlertTriangle className="mr-1 inline h-3.5 w-3.5" />
+                  {shelter.resupplyWarnings[0]}
+                </div>
+              )}
+
               <div className="mt-3 flex flex-wrap gap-1">
                 {shelter.amenities.map((a) => (
                   <span
@@ -155,8 +216,20 @@ export const ShelterRecommendationsPanel: React.FC = () => {
                 ))}
               </div>
 
-              {shelter.contactPhone && (
-                <div className="mt-3 flex justify-end">
+              <div className="mt-3 flex items-center justify-between gap-2">
+                {roadGraph && (
+                  <button
+                    type="button"
+                    onClick={() => setRouteTargetId(shelter.id)}
+                    data-testid={`citizen-route-btn-${shelter.id}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/25"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    <span>Preview Simulated SafeRoute</span>
+                  </button>
+                )}
+
+                {shelter.contactPhone && (
                   <a
                     href={`tel:${shelter.contactPhone}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-sky-300 hover:underline"
@@ -164,8 +237,8 @@ export const ShelterRecommendationsPanel: React.FC = () => {
                     <Phone className="h-3.5 w-3.5" />
                     <span>Call {shelter.contactPhone}</span>
                   </a>
-                </div>
-              )}
+                )}
+              </div>
             </article>
           ))}
         </div>

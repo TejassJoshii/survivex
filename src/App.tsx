@@ -3,6 +3,7 @@ import {
   AlertOctagon,
   Building2,
   HeartPulse,
+  Map as MapIcon,
   Megaphone,
   QrCode,
   Shield,
@@ -14,26 +15,35 @@ import { BlackoutPage } from './pages/BlackoutPage';
 import { CitizenPortalPage, type CitizenTab } from './pages/CitizenPortalPage';
 import { LifeGuardPage } from './pages/LifeGuardPage';
 import { ResponderDashboardPage } from './pages/ResponderDashboardPage';
+import { ShelterGridPage } from './pages/ShelterGridPage';
 import { SheltersPage } from './pages/SheltersPage';
 import { TrackerPage } from './pages/TrackerPage';
 import type { AuthRole } from './shared/contracts';
 import { canRoleAccessRoute, type AppRoutePath } from './shared/routes';
 
+type PortalMode = 'citizen' | 'responder' | 'sheltergrid';
+
 function resolveInitialRoute(): AppRoutePath {
   if (typeof window === 'undefined') return '/citizen';
   const p = window.location.pathname;
   if (p === '/responder' || p === '/command') return '/responder';
+  if (p === '/sheltergrid') return '/sheltergrid';
   if (p === '/shelters') return '/shelters';
   return '/citizen';
 }
 
 export const CitizenPortalShell: React.FC<{
   initialTab?: CitizenTab;
-  initialPortal?: 'citizen' | 'responder';
+  initialPortal?: PortalMode;
 }> = ({ initialTab = 'sos', initialPortal }) => {
   const initialRoute = resolveInitialRoute();
-  const [portalMode, setPortalMode] = useState<'citizen' | 'responder'>(
-    initialPortal ?? (initialRoute === '/responder' ? 'responder' : 'citizen')
+  const [portalMode, setPortalMode] = useState<PortalMode>(
+    initialPortal ??
+      (initialRoute === '/responder'
+        ? 'responder'
+        : initialRoute === '/sheltergrid'
+          ? 'sheltergrid'
+          : 'citizen')
   );
   const [activeTab, setActiveTab] = useState<CitizenTab>(
     initialRoute === '/shelters' ? 'shelters' : initialTab
@@ -43,21 +53,33 @@ export const CitizenPortalShell: React.FC<{
   useEffect(() => {
     const onPopState = () => {
       const next = resolveInitialRoute();
-      setPortalMode(next === '/responder' ? 'responder' : 'citizen');
+      setPortalMode(
+        next === '/responder'
+          ? 'responder'
+          : next === '/sheltergrid'
+            ? 'sheltergrid'
+            : 'citizen'
+      );
       if (next === '/shelters') setActiveTab('shelters');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const switchPortal = (target: 'citizen' | 'responder') => {
+  const switchPortal = (target: PortalMode) => {
     setPortalMode(target);
     if (target === 'responder' && !canRoleAccessRoute(currentUser.role, '/responder')) {
       setUserRole('commander');
     }
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       try {
-        window.history.replaceState(null, '', target === 'responder' ? '/responder' : '/citizen');
+        const path =
+          target === 'responder'
+            ? '/responder'
+            : target === 'sheltergrid'
+              ? '/sheltergrid'
+              : '/citizen';
+        window.history.replaceState(null, '', path);
       } catch {
         // Ignore history restriction in tests
       }
@@ -102,7 +124,7 @@ export const CitizenPortalShell: React.FC<{
         }`}
       >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => switchPortal('citizen')}
@@ -127,6 +149,19 @@ export const CitizenPortalShell: React.FC<{
             >
               <Shield className="h-3 w-3" />
               <span>Responder Command (M2)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchPortal('sheltergrid')}
+              data-testid="portal-switch-sheltergrid"
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold transition-colors ${
+                portalMode === 'sheltergrid'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <MapIcon className="h-3 w-3" />
+              <span>ShelterGrid & Doomsday (M3)</span>
             </button>
           </div>
 
@@ -170,6 +205,8 @@ export const CitizenPortalShell: React.FC<{
 
       {portalMode === 'responder' ? (
         <ResponderDashboardPage />
+      ) : portalMode === 'sheltergrid' ? (
+        <ShelterGridPage />
       ) : (
         <>
           <main className="mx-auto max-w-2xl px-3 py-4">

@@ -374,6 +374,26 @@ export function createFirestoreCommandAdapter(db: Firestore): CommandDataService
       return updated;
     },
 
+    async setResourceStatus(
+      resourceId: string,
+      status: ResourceUnit['status']
+    ): Promise<ResourceUnit> {
+      const ref = doc(db, COLLECTIONS.RESOURCES, resourceId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) throw new Error(`Resource ${resourceId} not found`);
+      const res = snap.data() as ResourceUnit;
+      const updated: ResourceUnit = {
+        ...res,
+        status,
+        assignedIncidentId:
+          status === 'available' || status === 'maintenance' ? undefined : res.assignedIncidentId,
+        version: res.version + 1,
+        updatedAt: new Date().toISOString()
+      };
+      await setDoc(ref, updated);
+      return updated;
+    },
+
     async updateRescueStatus(
       incidentId: string,
       status: RescueStatus,

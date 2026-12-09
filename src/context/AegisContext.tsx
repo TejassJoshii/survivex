@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { UI_TRANSLATIONS, type UiStrings } from '../i18n/translations';
 import { getSharedBackendMode, getSharedDatabaseService, type SharedBackendMode } from '../member2';
+import { shelterGridService } from '../member3';
+import { setSimulatedOfflineMode } from '../services/deviceContext';
 import { idbStore } from '../services/idbStore';
 import { getMember2Service } from '../services/member2Bridge';
 import { registerServiceWorker, requestBackgroundSync, type SwStatus } from '../services/swRegistration';
@@ -10,10 +12,14 @@ import type {
   AuthRole,
   CommandDataService,
   EmergencyBroadcast,
+  HazardZone,
   Incident,
   LanguageCode,
   ResourceUnit,
   ResponderMessage,
+  RoadGraph,
+  ShelterDetail,
+  ShelterGridService,
   SyncBatchResult,
   SyncQueueItem
 } from '../shared/contracts';
@@ -23,17 +29,23 @@ interface AegisContextValue {
   setLanguage: (lang: LanguageCode) => void;
   t: UiStrings;
   isOnline: boolean;
+  simulatedBlackout: boolean;
+  setSimulatedBlackout: (enabled: boolean) => void;
   lowPowerMode: boolean;
   toggleLowPowerMode: () => void;
   currentUser: AppUser;
   setUserRole: (role: AuthRole) => void;
   backendMode: SharedBackendMode;
   commandService: CommandDataService;
+  gridService: ShelterGridService;
   incidents: Incident[];
   activeIncident: Incident | undefined;
   resources: ResourceUnit[];
   messages: ResponderMessage[];
   broadcasts: EmergencyBroadcast[];
+  shelters: ShelterDetail[];
+  hazards: HazardZone[];
+  roadGraph: RoadGraph | null;
   syncQueue: SyncQueueItem[];
   swStatus: SwStatus;
   lastSyncResult: SyncBatchResult | null;
@@ -48,15 +60,19 @@ export const AegisProvider: React.FC<{
   initialRole?: AuthRole;
 }> = ({ children, initialRole = 'citizen' }) => {
   const [language, setLanguageState] = useState<LanguageCode>('en');
-  const [isOnline, setIsOnline] = useState<boolean>(
+  const [browserOnline, setBrowserOnline] = useState<boolean>(
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
+  const [simulatedBlackout, setSimulatedBlackoutState] = useState<boolean>(false);
   const [lowPowerMode, setLowPowerMode] = useState<boolean>(false);
   const [currentUser, setCurrentUser] = useState<AppUser>(DEMO_ROLE_USERS[initialRole]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [resources, setResources] = useState<ResourceUnit[]>([]);
   const [messages, setMessages] = useState<ResponderMessage[]>([]);
   const [broadcasts, setBroadcasts] = useState<EmergencyBroadcast[]>([]);
+  const [shelters, setShelters] = useState<ShelterDetail[]>([]);
+  const [hazards, setHazards] = useState<HazardZone[]>([]);
+  const [roadGraph, setRoadGraph] = useState<RoadGraph | null>(null);
   const [syncQueue, setSyncQueue] = useState<SyncQueueItem[]>([]);
   const [lastSyncResult, setLastSyncResult] = useState<SyncBatchResult | null>(null);
   const [swStatus, setSwStatus] = useState<SwStatus>({
@@ -67,23 +83,38 @@ export const AegisProvider: React.FC<{
   });
 
   const commandService = useMemo(() => getSharedDatabaseService(), []);
+  const gridService = useMemo(() => shelterGridService, []);
   const backendMode = useMemo(() => getSharedBackendMode(), []);
+
+  const isOnline = browserOnline && !simulatedBlackout;
+
+  const setSimulatedBlackout = useCallback((enabled: boolean) => {
+    setSimulatedOfflineMode(enabled);
+    setSimulatedBlackoutState(enabled);
+  }, []);
 
   const refreshData = useCallback(async () => {
     const svc = getMember2Service();
-    const [incList, queueList, resList, msgList, bcList] = await Promise.all([
-      svc.listIncidents(),
-      svc.getSyncQueue(),
-      commandService.listResources(),
-      commandService.listMessages(),
-      commandService.listBroadcasts()
-    ]);
+    const [incList, queueList, resList, msgList, bcList, shlList, hazList, graph] =
+      await Promise.all([
+        svc.listIncidents(),
+        svc.getSyncQueue(),
+        commandService.listResources(),
+        commandService.listMessages(),
+        commandService.listBroadcasts(),
+        gridService.listShelters(),
+        gridService.listHazards(),
+        gridService.getRoadGraph()
+      ]);
     setIncidents(incList);
     setSyncQueue(queueList);
     setResources(resList);
     setMessages(msgList);
     setBroadcasts(bcList);
-  }, [commandService]);
+    setShelters(shlList);
+    setHazards(hazList);
+    setRoadGraph(graph);
+  }, [commandService, gridService]);
 
   const flushSyncNow = useCallback(async (): Promise<SyncBatchResult> => {
     const svc = getMember2Service();
@@ -119,6 +150,9 @@ export const AegisProvider: React.FC<{
     const unsubResources = commandService.subscribeToResources(setResources);
     const unsubMessages = commandService.subscribeToMessages(setMessages);
     const unsubBroadcasts = commandService.subscribeToBroadcasts(setBroadcasts);
+    const unsubShelters = gridService.subscribeToShelters(setShelters);
+    const unsubHazards = gridService.subscribeToHazards(setHazards);
+    const unsubGraph = gridService.subscribeToRoadGraph(setRoadGraph);
 
     void registerServiceWorker(
       () => {
@@ -128,11 +162,11 @@ export const AegisProvider: React.FC<{
     );
 
     const handleOnline = () => {
-      setIsOnline(true);
+      setBrowserOnline(true);
       void flushSyncNow();
     };
     const handleOffline = () => {
-      setIsOnline(false);
+      setBrowserOnline(false);
     };
 
     window.addEventListener('online', handleOnline);
@@ -143,10 +177,13 @@ export const AegisProvider: React.FC<{
       unsubResources();
       unsubMessages();
       unsubBroadcasts();
+      unsubShelters();
+      unsubHazards();
+      unsubGraph();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [commandService, flushSyncNow, refreshData]);
+  }, [commandService, flushSyncNow, gridService, refreshData]);
 
   const setLanguage = useCallback((lang: LanguageCode) => {
     setLanguageState(lang);
@@ -176,17 +213,23 @@ export const AegisProvider: React.FC<{
       setLanguage,
       t: UI_TRANSLATIONS[language],
       isOnline,
+      simulatedBlackout,
+      setSimulatedBlackout,
       lowPowerMode,
       toggleLowPowerMode,
       currentUser,
       setUserRole,
       backendMode,
       commandService,
+      gridService,
       incidents,
       activeIncident,
       resources,
       messages,
       broadcasts,
+      shelters,
+      hazards,
+      roadGraph,
       syncQueue,
       swStatus,
       lastSyncResult,
@@ -197,17 +240,23 @@ export const AegisProvider: React.FC<{
       language,
       setLanguage,
       isOnline,
+      simulatedBlackout,
+      setSimulatedBlackout,
       lowPowerMode,
       toggleLowPowerMode,
       currentUser,
       setUserRole,
       backendMode,
       commandService,
+      gridService,
       incidents,
       activeIncident,
       resources,
       messages,
       broadcasts,
+      shelters,
+      hazards,
+      roadGraph,
       syncQueue,
       swStatus,
       lastSyncResult,

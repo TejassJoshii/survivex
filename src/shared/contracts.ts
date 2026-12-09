@@ -266,6 +266,7 @@ export interface CommandDataService extends IncidentDataService {
     actorName: string
   ): Promise<{ incident: Incident; resource: ResourceUnit }>;
   releaseResource(resourceId: string): Promise<ResourceUnit>;
+  setResourceStatus(resourceId: string, status: ResourceStatus): Promise<ResourceUnit>;
   updateRescueStatus(
     incidentId: string,
     status: RescueStatus,
@@ -288,6 +289,28 @@ export interface CommandDataService extends IncidentDataService {
 /**
  * Member 3 Shelter Recommendation Contract.
  */
+export interface ShelterInventory {
+  waterLiters: number;
+  foodRations: number;
+  fuelLiters: number;
+  medicalKits: number;
+  dailyWaterPerPersonL: number;
+  dailyFoodPerPerson: number;
+  dailyFuelPerHourL: number;
+  waterThresholdHours: number;
+  foodThresholdHours: number;
+  fuelThresholdHours: number;
+}
+
+export interface SurvivalCountdown {
+  waterHours: number;
+  foodHours: number;
+  fuelHours: number;
+  lowestResource: 'water' | 'food' | 'fuel';
+  lowestHours: number;
+  resupplyWarnings: string[];
+}
+
 export interface ShelterRecommendation {
   id: string;
   name: string;
@@ -305,7 +328,78 @@ export interface ShelterRecommendation {
   contactPhone?: string;
   updatedAt: string;
   source: 'member3_live' | 'cached_offline';
+  recommendationScore?: number;
+  resupplyWarnings?: string[];
 }
+
+export interface ShelterDetail extends ShelterRecommendation {
+  currentOccupancy: number;
+  inventory: ShelterInventory;
+  checkedInCitizens: string[];
+  notes?: string;
+}
+
+export interface HazardZone {
+  id: string;
+  name: string;
+  type: EmergencyCategory;
+  severity: SeverityLevel;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+  active: boolean;
+  isSimulated: boolean;
+  createdAt: string;
+  description: string;
+}
+
+export interface RoadNode {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+export interface RoadEdge {
+  id: string;
+  from: string;
+  to: string;
+  distanceKm: number;
+  blocked: boolean;
+  blockReason?: string;
+  hazardRiskScore: number;
+}
+
+export interface RoadGraph {
+  nodes: RoadNode[];
+  edges: RoadEdge[];
+  cachedAt: string;
+}
+
+export interface SafeRouteResult {
+  originLabel: string;
+  destinationShelterId: string;
+  destinationShelterName: string;
+  pathNodeIds: string[];
+  pathNodeNames: string[];
+  coordinates: [number, number][];
+  totalDistanceKm: number;
+  estimatedMinutes: number;
+  avoidedBlockedEdges: string[];
+  status: 'route_found' | 'no_safe_route';
+  isSimulated: boolean;
+  disclaimer: string;
+}
+
+export type DoomsdayEventType =
+  | 'earthquake'
+  | 'fire'
+  | 'flood'
+  | 'building_collapse'
+  | 'road_blockage'
+  | 'shelter_overload'
+  | 'resource_failure'
+  | 'network_blackout';
 
 export interface ShelterQuery {
   lat: number | null;
@@ -320,6 +414,29 @@ export interface ShelterService {
   getRecommendedShelters(query: ShelterQuery): Promise<ShelterRecommendation[]>;
 }
 
+export interface ShelterGridService extends ShelterService {
+  listShelters(): Promise<ShelterDetail[]>;
+  subscribeToShelters(listener: (shelters: ShelterDetail[]) => void): () => void;
+  checkInCitizen(shelterId: string, citizenLabel: string): Promise<ShelterDetail>;
+  checkOutCitizen(shelterId: string, citizenLabel?: string): Promise<ShelterDetail>;
+  updateInventory(
+    shelterId: string,
+    patch: Partial<ShelterInventory>
+  ): Promise<ShelterDetail>;
+  updateShelterStatus(
+    shelterId: string,
+    status: ShelterDetail['status']
+  ): Promise<ShelterDetail>;
+  listHazards(): Promise<HazardZone[]>;
+  subscribeToHazards(listener: (hazards: HazardZone[]) => void): () => void;
+  addHazard(hazard: Omit<HazardZone, 'id' | 'createdAt'>): Promise<HazardZone>;
+  clearHazard(hazardId: string): Promise<void>;
+  getRoadGraph(): Promise<RoadGraph>;
+  subscribeToRoadGraph(listener: (graph: RoadGraph) => void): () => void;
+  toggleRoadBlock(edgeId: string, blocked: boolean, reason?: string): Promise<RoadGraph>;
+  resetGridData(): Promise<void>;
+}
+
 /**
  * Optional runtime dependency injection hooks for Member 2 and Member 3 modules.
  */
@@ -328,5 +445,6 @@ declare global {
     __AEGIS_MEMBER2_SERVICE__?: IncidentDataService;
     __AEGIS_MEMBER2_COMMAND__?: CommandDataService;
     __AEGIS_MEMBER3_SERVICE__?: ShelterService;
+    __AEGIS_MEMBER3_GRID__?: ShelterGridService;
   }
 }

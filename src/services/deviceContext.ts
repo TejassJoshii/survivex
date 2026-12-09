@@ -4,6 +4,18 @@ import { idbStore } from './idbStore';
 const DEVICE_ID_KEY = 'originDeviceId';
 const LAST_LOCATION_KEY = 'lastKnownLocation';
 
+let simulatedOfflineMode = false;
+
+export function setSimulatedOfflineMode(enabled: boolean): void {
+  simulatedOfflineMode = enabled;
+}
+
+export function isEffectiveOnline(): boolean {
+  if (simulatedOfflineMode) return false;
+  if (typeof navigator === 'undefined') return true;
+  return navigator.onLine;
+}
+
 export function generateId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
