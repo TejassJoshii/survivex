@@ -1,0 +1,18 @@
+{
+  "name": "AEGIS Citizen Portal",
+  "short_name": "AEGIS SOS",
+  "description": "Offline-capable emergency SOS, LifeGuard AI triage, Rescue Tracker, and Blackout Protocol QR relay.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090D16",
+  "theme_color": "#EF4444",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/aegis-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
