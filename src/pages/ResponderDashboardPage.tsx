@@ -1,4 +1,6 @@
 import React from 'react';
-import { ResponderDashboard } from '../member2/components/ResponderDashboard';
+import { ResponderDashboard, type CommandSubTab } from '../member2/components/ResponderDashboard';
 
-export const ResponderDashboardPage: React.FC = () => <ResponderDashboard />;
+export const ResponderDashboardPage: React.FC<{ initialSubTab?: CommandSubTab }> = ({
+  initialSubTab
+}) => <ResponderDashboard initialSubTab={initialSubTab} />;

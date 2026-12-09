@@ -10,7 +10,6 @@ import {
   Megaphone,
   Radio,
   Send,
-  Shield,
   Sparkles,
   Truck,
   Users
@@ -34,7 +33,7 @@ import {
   sortIncidentsByPriority
 } from '../intelligenceEngine';
 
-type CommandSubTab = 'queue' | 'resources' | 'broadcasts' | 'shelters';
+export type CommandSubTab = 'queue' | 'resources' | 'broadcasts' | 'shelters';
 
 const PRIORITIES: PriorityLevel[] = ['P1_CRITICAL', 'P2_HIGH', 'P3_MODERATE', 'P4_LOW'];
 const RESCUE_STATUSES: RescueStatus[] = [
@@ -52,7 +51,9 @@ const PRIORITY_STYLES: Record<PriorityLevel, string> = {
   P4_LOW: 'bg-sky-500/15 text-sky-200 border-sky-500/40'
 };
 
-export const ResponderDashboard: React.FC = () => {
+export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = ({
+  initialSubTab = 'queue'
+}) => {
   const {
     incidents,
     resources,
@@ -65,7 +66,11 @@ export const ResponderDashboard: React.FC = () => {
     refreshData
   } = useAegis();
 
-  const [subTab, setSubTab] = useState<CommandSubTab>('queue');
+  const [subTab, setSubTab] = useState<CommandSubTab>(initialSubTab);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [shelters, setShelters] = useState<ShelterRecommendation[]>([]);
   const [msgInput, setMsgInput] = useState('');
@@ -229,26 +234,28 @@ export const ResponderDashboard: React.FC = () => {
   const totalOpenBeds = shelters.reduce((sum, s) => sum + s.availableBeds, 0);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 px-3 py-4" data-testid="responder-dashboard">
-      {/* Command Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-aegis-border bg-aegis-card p-4">
+    <div className="space-y-5" data-testid="responder-dashboard">
+      {/* SURVIVEX Command Header */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Shield className="h-5 w-5 text-sky-400" />
-            <h2 className="text-lg font-bold text-white">AEGIS Command & Triage Center</h2>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-400">
+            — Command Operations
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+            <h2 className="text-2xl font-bold tracking-tight text-white">Responder Command</h2>
             <span
               data-testid="backend-mode-badge"
-              className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-bold text-sky-200"
+              className="inline-flex items-center gap-1 rounded-full border border-orange-500/40 bg-orange-500/10 px-2.5 py-0.5 text-[10px] font-bold text-orange-200"
             >
               <Database className="h-3 w-3" />
               {backendMode === 'firestore'
                 ? 'Firebase Firestore Live'
-                : 'IndexedDB + BroadcastChannel Live'}
+                : 'LAN SSE + IndexedDB Live'}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            Active Role: <strong className="text-slate-200">{currentUser.displayName}</strong> (
-            {currentUser.role})
+            Demo Station: <strong className="text-slate-200">{currentUser.displayName}</strong> •
+            Rule-based auto-triage, transactional dispatch & real-time comms.
           </p>
         </div>
 
@@ -257,9 +264,9 @@ export const ResponderDashboard: React.FC = () => {
             <button
               type="button"
               onClick={() => setUserRole('commander')}
-              className="rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-500"
+              className="rounded-lg bg-orange-600 px-3 py-2 text-xs font-bold text-white hover:bg-orange-500"
             >
-              Switch to Commander Role
+              Enable Demo Responder Controls
             </button>
           )}
           <button
@@ -268,9 +275,9 @@ export const ResponderDashboard: React.FC = () => {
               void commandService.seedDemoScenario().then(() => refreshData());
             }}
             data-testid="seed-demo-btn"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-aegis-border bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-aegis-border bg-aegis-card px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
           >
-            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+            <Sparkles className="h-3.5 w-3.5 text-orange-400" />
             <span>Seed Demo Scenario</span>
           </button>
         </div>

@@ -23,7 +23,7 @@ export const ROLE_PERMISSIONS: Record<AuthRole, RolePermissions> = {
     canAcknowledgeIncident: true,
     canDispatchResources: true,
     canConfirmPriority: true,
-    canPublishBroadcasts: false,
+    canPublishBroadcasts: true,
     canUpdateShelters: false
   },
   commander: {
@@ -46,24 +46,24 @@ export const ROLE_PERMISSIONS: Record<AuthRole, RolePermissions> = {
 
 export const DEMO_ROLE_USERS: Record<AuthRole, AppUser> = {
   citizen: {
-    uid: 'citizen-anon',
-    displayName: 'Citizen Device',
+    uid: 'station-laptop-1',
+    displayName: 'Laptop 1 • Citizen Portal',
     role: 'citizen'
   },
   responder: {
-    uid: 'resp-ndrf-01',
-    displayName: 'Officer Kulkarni (NDRF)',
+    uid: 'station-laptop-2',
+    displayName: 'Laptop 2 • Responder Command',
     role: 'responder',
     assignedUnitId: 'UNIT-USAR-01'
   },
   commander: {
-    uid: 'cmd-aegis-hq',
-    displayName: 'Command Lead Deshmukh',
+    uid: 'station-laptop-2-cmd',
+    displayName: 'Laptop 2 • Responder Command',
     role: 'commander'
   },
   shelter_coordinator: {
-    uid: 'shl-coord-01',
-    displayName: 'Shelter Desk Rao',
+    uid: 'station-laptop-3',
+    displayName: 'Laptop 3 • ShelterGrid Admin',
     role: 'shelter_coordinator',
     shelterId: 'SHL-PUNE-01'
   }

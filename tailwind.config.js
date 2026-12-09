@@ -5,10 +5,13 @@ export default {
     extend: {
       colors: {
         aegis: {
-          bg: '#090D16',
-          surface: '#111827',
-          card: '#161F30',
-          border: '#25324B',
+          bg: '#080A0F',
+          sidebar: '#0B0E14',
+          surface: '#0F131B',
+          card: '#11151D',
+          border: '#1E2430',
+          accent: '#F97316',
+          accentDark: '#EA580C',
           sos: '#EF4444',
           sosDark: '#B91C1C',
           warn: '#F59E0B',

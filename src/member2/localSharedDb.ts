@@ -1,5 +1,6 @@
 import { generateId, isEffectiveOnline } from '../services/deviceContext';
 import { idbStore } from '../services/idbStore';
+import { pushLanMutation, subscribeLanSync, type LanSnapshot } from '../services/lanSyncClient';
 import { haversineDistanceKm } from '../services/member3Bridge';
 import type {
   AuthRole,
@@ -166,32 +167,89 @@ async function ensureResourcesInitialized(): Promise<ResourceUnit[]> {
   return SEED_RESOURCES;
 }
 
-async function emitIncidents(broadcast = true): Promise<void> {
+let lanSubscribed = false;
+function ensureMember2LanSync(): void {
+  if (lanSubscribed) return;
+  lanSubscribed = true;
+  subscribeLanSync((snap: LanSnapshot) => {
+    void (async () => {
+      const incEntries = Object.values(snap.incidents) as Incident[];
+      if (incEntries.length > 0) {
+        for (const inc of incEntries) {
+          const local = await idbStore.getIncident(inc.id);
+          const localVer = local?.version ?? 0;
+          const nextVer = inc.version ?? 0;
+          if (!local || nextVer > localVer || inc.updatedAt > local.updatedAt) {
+            await idbStore.saveIncident(inc);
+          }
+        }
+        await emitIncidents(false, false);
+      }
+
+      const resEntries = Object.values(snap.resources) as ResourceUnit[];
+      if (resEntries.length > 0) {
+        for (const unit of resEntries) {
+          const local = await getCmdRecord<ResourceUnit>(STORES.RESOURCES, unit.id);
+          if (!local || unit.version > local.version || unit.updatedAt > local.updatedAt) {
+            await putCmdRecord(STORES.RESOURCES, unit);
+          }
+        }
+        await emitResources(false, false);
+      }
+
+      const msgEntries = Object.values(snap.messages) as ResponderMessage[];
+      if (msgEntries.length > 0) {
+        for (const msg of msgEntries) {
+          await putCmdRecord(STORES.MESSAGES, msg);
+        }
+        await emitMessages(false, false);
+      }
+
+      const bcEntries = Object.values(snap.broadcasts) as EmergencyBroadcast[];
+      if (bcEntries.length > 0) {
+        for (const bc of bcEntries) {
+          await putCmdRecord(STORES.BROADCASTS, bc);
+        }
+        await emitBroadcasts(false, false);
+      }
+    })();
+  });
+}
+
+async function emitIncidents(broadcast = true, pushLan = true): Promise<void> {
+  ensureMember2LanSync();
   const list = sortIncidentsByPriority(await idbStore.listIncidents());
   for (const listener of incidentListeners) listener(list);
   if (broadcast) postCrossTab('incidents');
+  if (pushLan && isOnline()) void pushLanMutation({ incidents: list });
 }
 
-async function emitResources(broadcast = true): Promise<void> {
+async function emitResources(broadcast = true, pushLan = true): Promise<void> {
+  ensureMember2LanSync();
   const list = await ensureResourcesInitialized();
   for (const listener of resourceListeners) listener(list);
   if (broadcast) postCrossTab('resources');
+  if (pushLan && isOnline()) void pushLanMutation({ resources: list });
 }
 
-async function emitMessages(broadcast = true): Promise<void> {
+async function emitMessages(broadcast = true, pushLan = true): Promise<void> {
+  ensureMember2LanSync();
   const list = (await getAllCmdRecords<ResponderMessage>(STORES.MESSAGES)).sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
   for (const listener of messageListeners) listener(list);
   if (broadcast) postCrossTab('messages');
+  if (pushLan && isOnline()) void pushLanMutation({ messages: list });
 }
 
-async function emitBroadcasts(broadcast = true): Promise<void> {
+async function emitBroadcasts(broadcast = true, pushLan = true): Promise<void> {
+  ensureMember2LanSync();
   const list = (await getAllCmdRecords<EmergencyBroadcast>(STORES.BROADCASTS)).sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
   for (const listener of broadcastListeners) listener(list);
   if (broadcast) postCrossTab('broadcasts');
+  if (pushLan && isOnline()) void pushLanMutation({ broadcasts: list });
 }
 
 function isOnline(): boolean {
@@ -422,6 +480,7 @@ export const localSharedDb: CommandDataService = {
 
   subscribeToIncidents(listener: IncidentUpdateListener): () => void {
     getChannel();
+    ensureMember2LanSync();
     incidentListeners.add(listener);
     void this.listIncidents().then((list) => listener(list));
     return () => {

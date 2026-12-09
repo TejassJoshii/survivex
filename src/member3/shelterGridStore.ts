@@ -1,5 +1,6 @@
-import { generateId } from '../services/deviceContext';
+import { generateId, isEffectiveOnline } from '../services/deviceContext';
 import { idbStore } from '../services/idbStore';
+import { pushLanMutation, subscribeLanSync, type LanSnapshot } from '../services/lanSyncClient';
 import type {
   HazardZone,
   RoadGraph,
@@ -180,7 +181,47 @@ function deriveStatusFromOccupancy(
   return 'open';
 }
 
-async function emitShelters(crossTab = true): Promise<void> {
+let gridLanSubscribed = false;
+function ensureMember3LanSync(): void {
+  if (gridLanSubscribed) return;
+  gridLanSubscribed = true;
+  subscribeLanSync((snap: LanSnapshot) => {
+    void (async () => {
+      const shlEntries = Object.values(snap.shelters) as ShelterDetail[];
+      if (shlEntries.length > 0) {
+        const current = await ensureShelters();
+        const curMap = new Map(current.map((s) => [s.id, s]));
+        for (const s of shlEntries) {
+          const prev = curMap.get(s.id);
+          if (!prev || s.updatedAt > prev.updatedAt) {
+            await putGridRecord(STORES.SHELTERS, s as unknown as Record<string, unknown>);
+          }
+        }
+        await emitShelters(false, false);
+      }
+
+      const hazEntries = Object.values(snap.hazards) as HazardZone[];
+      if (hazEntries.length > 0) {
+        for (const h of hazEntries) {
+          await putGridRecord(STORES.HAZARDS, h as unknown as Record<string, unknown>);
+        }
+        await emitHazards(false, false);
+      }
+
+      if (snap.roadGraph && typeof snap.roadGraph === 'object') {
+        const incomingGraph = snap.roadGraph as RoadGraph;
+        const currentGraph = await ensureGraph();
+        if (incomingGraph.cachedAt > currentGraph.cachedAt) {
+          await putGridRecord(STORES.GRAPH, { key: 'primary_road_graph', value: incomingGraph });
+          await emitGraph(false, false);
+        }
+      }
+    })();
+  });
+}
+
+async function emitShelters(crossTab = true, pushLan = true): Promise<void> {
+  ensureMember3LanSync();
   const list = await ensureShelters();
   await idbStore.saveShelters(
     list.map((s) => ({
@@ -190,18 +231,23 @@ async function emitShelters(crossTab = true): Promise<void> {
   );
   for (const l of shelterListeners) l(list);
   if (crossTab) broadcastTopic('shelters');
+  if (pushLan && isEffectiveOnline()) void pushLanMutation({ shelters: list });
 }
 
-async function emitHazards(crossTab = true): Promise<void> {
+async function emitHazards(crossTab = true, pushLan = true): Promise<void> {
+  ensureMember3LanSync();
   const list = await ensureHazards();
   for (const l of hazardListeners) l(list);
   if (crossTab) broadcastTopic('hazards');
+  if (pushLan && isEffectiveOnline()) void pushLanMutation({ hazards: list });
 }
 
-async function emitGraph(crossTab = true): Promise<void> {
+async function emitGraph(crossTab = true, pushLan = true): Promise<void> {
+  ensureMember3LanSync();
   const g = await ensureGraph();
   for (const l of graphListeners) l(g);
   if (crossTab) broadcastTopic('graph');
+  if (pushLan && isEffectiveOnline()) void pushLanMutation({ roadGraph: g });
 }
 
 export const shelterGridService: ShelterGridService = {
@@ -216,6 +262,7 @@ export const shelterGridService: ShelterGridService = {
 
   subscribeToShelters(listener: (shelters: ShelterDetail[]) => void): () => void {
     getChannel();
+    ensureMember3LanSync();
     shelterListeners.add(listener);
     void ensureShelters().then(listener);
     return () => {

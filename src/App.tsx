@@ -2,15 +2,29 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertOctagon,
   Building2,
+  FlaskConical,
   HeartPulse,
+  Home,
+  LayoutGrid,
+  ListChecks,
   Map as MapIcon,
   Megaphone,
   QrCode,
+  Radio,
   Shield,
-  ShieldCheck
+  ShieldAlert,
+  ShieldCheck,
+  Truck,
+  User,
+  X
 } from 'lucide-react';
 import { StatusHeader } from './components/common/StatusHeader';
+import { WorkspaceOverview, type StationId } from './components/common/WorkspaceOverview';
 import { AegisProvider, useAegis } from './context/AegisContext';
+import type { CommandSubTab } from './member2/components/ResponderDashboard';
+import { DoomsdaySimulator } from './member3/components/DoomsdaySimulator';
+import { TacticalMap } from './member3/components/TacticalMap';
+import { computeSafeRoute } from './member3/routingEngine';
 import { BlackoutPage } from './pages/BlackoutPage';
 import { CitizenPortalPage, type CitizenTab } from './pages/CitizenPortalPage';
 import { LifeGuardPage } from './pages/LifeGuardPage';
@@ -19,76 +33,142 @@ import { ShelterGridPage } from './pages/ShelterGridPage';
 import { SheltersPage } from './pages/SheltersPage';
 import { TrackerPage } from './pages/TrackerPage';
 import type { AuthRole } from './shared/contracts';
-import { canRoleAccessRoute, type AppRoutePath } from './shared/routes';
 
-type PortalMode = 'citizen' | 'responder' | 'sheltergrid';
+type SidebarView =
+  | 'overview'
+  | 'tactical_map'
+  | 'incident_queue'
+  | 'response_units'
+  | 'broadcasts'
+  | 'citizen_portal'
+  | 'responder_dashboard'
+  | 'shelter_management'
+  | 'blackout_protocol'
+  | 'doomsday_simulator';
 
-function resolveInitialRoute(): AppRoutePath {
-  if (typeof window === 'undefined') return '/citizen';
+function resolveInitialStation(): StationId {
+  if (typeof window === 'undefined') return 'all';
+  const params = new URLSearchParams(window.location.search);
+  const s = params.get('station');
+  if (s === 'citizen' || s === 'responder' || s === 'shelter') return s;
   const p = window.location.pathname;
-  if (p === '/responder' || p === '/command') return '/responder';
-  if (p === '/sheltergrid') return '/sheltergrid';
-  if (p === '/shelters') return '/shelters';
-  return '/citizen';
+  if (p === '/responder' || p === '/command') return 'responder';
+  if (p === '/sheltergrid') return 'shelter';
+  return 'all';
 }
+
+function initialViewForStation(station: StationId): SidebarView {
+  if (station === 'responder') return 'responder_dashboard';
+  if (station === 'shelter') return 'shelter_management';
+  return 'citizen_portal';
+}
+
+const VIEW_TITLES: Record<SidebarView, string> = {
+  overview: 'Overview',
+  tactical_map: 'Tactical map',
+  incident_queue: 'Incident queue',
+  response_units: 'Response units',
+  broadcasts: 'Broadcasts',
+  citizen_portal: 'Citizen portal',
+  responder_dashboard: 'Responder dashboard',
+  shelter_management: 'Shelter management',
+  blackout_protocol: 'Blackout Protocol',
+  doomsday_simulator: 'Doomsday simulator'
+};
 
 export const CitizenPortalShell: React.FC<{
   initialTab?: CitizenTab;
-  initialPortal?: PortalMode;
-}> = ({ initialTab = 'sos', initialPortal }) => {
-  const initialRoute = resolveInitialRoute();
-  const [portalMode, setPortalMode] = useState<PortalMode>(
-    initialPortal ??
-      (initialRoute === '/responder'
-        ? 'responder'
-        : initialRoute === '/sheltergrid'
-          ? 'sheltergrid'
-          : 'citizen')
+}> = ({ initialTab = 'sos' }) => {
+  const [station, setStation] = useState<StationId>(() => resolveInitialStation());
+  const [activeView, setActiveView] = useState<SidebarView>(() =>
+    initialViewForStation(resolveInitialStation())
   );
-  const [activeTab, setActiveTab] = useState<CitizenTab>(
-    initialRoute === '/shelters' ? 'shelters' : initialTab
-  );
-  const { lowPowerMode, t, incidents, broadcasts, currentUser, setUserRole } = useAegis();
+  const [activeTab, setActiveTab] = useState<CitizenTab>(initialTab);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const {
+    lowPowerMode,
+    t,
+    incidents,
+    resources,
+    shelters,
+    hazards,
+    roadGraph,
+    broadcasts,
+    isOnline,
+    activeIncident,
+    setUserRole
+  } = useAegis();
 
   useEffect(() => {
-    const onPopState = () => {
-      const next = resolveInitialRoute();
-      setPortalMode(
-        next === '/responder'
-          ? 'responder'
-          : next === '/sheltergrid'
-            ? 'sheltergrid'
-            : 'citizen'
-      );
-      if (next === '/shelters') setActiveTab('shelters');
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+    if (station === 'responder') setUserRole('commander');
+    if (station === 'shelter') setUserRole('shelter_coordinator');
+    if (station === 'citizen') setUserRole('citizen');
+  }, [station, setUserRole]);
 
-  const switchPortal = (target: PortalMode) => {
-    setPortalMode(target);
-    if (target === 'responder' && !canRoleAccessRoute(currentUser.role, '/responder')) {
-      setUserRole('commander');
-    }
+  const applyStation = (nextStation: StationId) => {
+    setStation(nextStation);
+    const nextView = initialViewForStation(nextStation);
+    setActiveView(nextView);
+    if (nextStation === 'citizen') setActiveTab('sos');
+
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       try {
-        const path =
-          target === 'responder'
-            ? '/responder'
-            : target === 'sheltergrid'
-              ? '/sheltergrid'
-              : '/citizen';
-        window.history.replaceState(null, '', path);
+        const url =
+          nextStation === 'all' ? '/' : `/?station=${nextStation}`;
+        window.history.replaceState(null, '', url);
       } catch {
         // Ignore history restriction in tests
       }
     }
+    setMobileMenuOpen(false);
+  };
+
+  const navigateView = (view: SidebarView) => {
+    setActiveView(view);
+    if (
+      view === 'responder_dashboard' ||
+      view === 'incident_queue' ||
+      view === 'response_units' ||
+      view === 'broadcasts'
+    ) {
+      setUserRole('commander');
+    } else if (view === 'shelter_management' || view === 'doomsday_simulator') {
+      setUserRole('shelter_coordinator');
+    }
+    if (view === 'blackout_protocol') {
+      setActiveTab('blackout');
+    }
+    setMobileMenuOpen(false);
   };
 
   const activeBroadcasts = broadcasts.filter((b) => b.active);
+  const openIncidentCount = incidents.filter(
+    (i) => i.rescueStatus !== 'resolved' && !i.mergedIntoIncidentId
+  ).length;
 
-  const navItems: {
+  const stationLabel =
+    station === 'citizen'
+      ? 'Laptop 1 • Citizen Portal'
+      : station === 'responder'
+        ? 'Laptop 2 • Responder Command'
+        : station === 'shelter'
+          ? 'Laptop 3 • ShelterGrid Admin'
+          : 'Demo Workspace • All Stations';
+
+  const tacticalRoute =
+    roadGraph && shelters[0]
+      ? computeSafeRoute({
+          originLat: activeIncident?.location.lat ?? 18.5308,
+          originLng: activeIncident?.location.lng ?? 73.8475,
+          originLabel: activeIncident ? `SOS ${activeIncident.id}` : 'Shivajinagar Hub',
+          shelter: shelters[0],
+          graph: roadGraph,
+          hazards
+        })
+      : null;
+
+  const citizenNavItems: {
     id: CitizenTab;
     label: string;
     Icon: React.FC<{ className?: string }>;
@@ -106,128 +186,350 @@ export const CitizenPortalShell: React.FC<{
     { id: 'shelters', label: t.navShelters, Icon: Building2 }
   ];
 
+  const commandSubTab: CommandSubTab =
+    activeView === 'response_units'
+      ? 'resources'
+      : activeView === 'broadcasts'
+        ? 'broadcasts'
+        : 'queue';
+
+  const isCitizenView = activeView === 'citizen_portal' || activeView === 'blackout_protocol';
+
   return (
     <div
       data-low-power={lowPowerMode ? 'true' : 'false'}
-      className={`min-h-screen pb-24 ${
+      className={`flex min-h-screen ${
         lowPowerMode ? 'bg-black text-slate-100' : 'bg-aegis-bg text-slate-100'
       }`}
     >
-      <StatusHeader />
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-40 bg-black/70 lg:hidden"
+        />
+      )}
 
-      {/* Shared Multi-Role & Route Switcher */}
-      <div
-        className={`border-b px-3 py-1.5 ${
+      {/* Left SURVIVEX Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-60 shrink-0 flex-col border-r transition-transform lg:static lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        } ${
           lowPowerMode
-            ? 'border-neutral-900 bg-black'
-            : 'border-aegis-border/70 bg-aegis-surface/80'
+            ? 'border-neutral-800 bg-black'
+            : 'border-aegis-border bg-aegis-sidebar'
         }`}
       >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => switchPortal('citizen')}
-              data-testid="portal-switch-citizen"
-              className={`rounded-lg px-2.5 py-1 font-bold transition-colors ${
-                portalMode === 'citizen'
-                  ? 'bg-red-600 text-white'
-                  : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              Citizen Portal (M1)
-            </button>
-            <button
-              type="button"
-              onClick={() => switchPortal('responder')}
-              data-testid="portal-switch-responder"
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold transition-colors ${
-                portalMode === 'responder'
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <Shield className="h-3 w-3" />
-              <span>Responder Command (M2)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchPortal('sheltergrid')}
-              data-testid="portal-switch-sheltergrid"
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold transition-colors ${
-                portalMode === 'sheltergrid'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <MapIcon className="h-3 w-3" />
-              <span>ShelterGrid & Doomsday (M3)</span>
-            </button>
+        {/* Brand Header */}
+        <div className="flex items-center justify-between border-b border-aegis-border px-4 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-600 text-white shadow-sm">
+              <ShieldAlert className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-black tracking-wider text-white">SURVIVEX</p>
+              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">
+                Emergency Grid
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="text-slate-400 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Sidebar Navigation Groups */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4 text-xs">
+          <div>
+            <p className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+              Workspace
+            </p>
+            <div className="space-y-0.5">
+              {(
+                [
+                  { id: 'overview', label: 'Overview', Icon: LayoutGrid },
+                  { id: 'tactical_map', label: 'Tactical map', Icon: MapIcon },
+                  {
+                    id: 'incident_queue',
+                    label: 'Incident queue',
+                    Icon: ListChecks,
+                    badge: openIncidentCount > 0 ? openIncidentCount : undefined
+                  },
+                  { id: 'response_units', label: 'Response units', Icon: Truck },
+                  {
+                    id: 'broadcasts',
+                    label: 'Broadcasts',
+                    Icon: Radio,
+                    dot: activeBroadcasts.length > 0
+                  }
+                ] as const
+              ).map(({ id, label, Icon, ...rest }) => {
+                const active = activeView === id;
+                const badge = 'badge' in rest ? rest.badge : undefined;
+                const dot = 'dot' in rest ? rest.dot : false;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => navigateView(id)}
+                    data-testid={`sidebar-${id}`}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 font-medium transition-colors ${
+                      active
+                        ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
+                        : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4" />
+                      <span>{label}</span>
+                    </span>
+                    {typeof badge === 'number' && (
+                      <span className="rounded bg-red-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {badge}
+                      </span>
+                    )}
+                    {dot && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <label className="flex items-center gap-1.5 text-slate-400">
-            <span>Role:</span>
+          <div>
+            <p className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+              Portals
+            </p>
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('sos');
+                  navigateView('citizen_portal');
+                }}
+                data-testid="portal-switch-citizen"
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 font-medium transition-colors ${
+                  activeView === 'citizen_portal'
+                    ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
+                    : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+                }`}
+              >
+                <User className="h-4 w-4" />
+                <span>Citizen portal</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateView('responder_dashboard')}
+                data-testid="portal-switch-responder"
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 font-medium transition-colors ${
+                  activeView === 'responder_dashboard'
+                    ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
+                    : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+                }`}
+              >
+                <Shield className="h-4 w-4" />
+                <span>Responder dashboard</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateView('shelter_management')}
+                data-testid="portal-switch-sheltergrid"
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 font-medium transition-colors ${
+                  activeView === 'shelter_management'
+                    ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
+                    : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+                }`}
+              >
+                <Home className="h-4 w-4" />
+                <span>Shelter management</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+              System
+            </p>
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={() => navigateView('blackout_protocol')}
+                data-testid="sidebar-blackout"
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 font-medium transition-colors ${
+                  activeView === 'blackout_protocol'
+                    ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
+                    : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+                }`}
+              >
+                <QrCode className="h-4 w-4" />
+                <span>Blackout Protocol</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateView('doomsday_simulator')}
+                data-testid="sidebar-doomsday"
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 font-medium transition-colors ${
+                  activeView === 'doomsday_simulator'
+                    ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
+                    : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+                }`}
+              >
+                <FlaskConical className="h-4 w-4" />
+                <span>Doomsday simulator</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Demo Workspace / 3-Laptop Station Switcher */}
+        <div className="border-t border-aegis-border p-3 text-xs">
+          <div className="mb-2 flex items-center gap-2 px-1 text-[11px] font-medium text-emerald-400">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span>System operational</span>
+          </div>
+
+          <label className="block rounded-xl border border-aegis-border bg-aegis-card p-2.5">
+            <span className="block text-[11px] font-semibold text-white">Demo workspace</span>
             <select
-              value={currentUser.role}
-              onChange={(e) => setUserRole(e.target.value as AuthRole)}
-              data-testid="role-selector"
-              className="rounded-md border border-aegis-border bg-slate-950 px-2 py-0.5 text-[11px] font-semibold text-slate-200"
+              value={station}
+              onChange={(e) => applyStation(e.target.value as StationId)}
+              data-testid="laptop-station-selector"
+              className="mt-1 w-full bg-transparent text-[11px] text-slate-400 focus:outline-none"
             >
-              <option value="citizen">Citizen</option>
-              <option value="responder">Responder</option>
-              <option value="commander">Commander</option>
-              <option value="shelter_coordinator">Shelter Coordinator</option>
+              <option value="all" className="bg-slate-900">
+                All Stations (Local simulation)
+              </option>
+              <option value="citizen" className="bg-slate-900">
+                Laptop 1: Citizen Portal
+              </option>
+              <option value="responder" className="bg-slate-900">
+                Laptop 2: Responder Command
+              </option>
+              <option value="shelter" className="bg-slate-900">
+                Laptop 3: ShelterGrid Admin
+              </option>
             </select>
           </label>
         </div>
-      </div>
+      </aside>
 
-      {/* Live Emergency Broadcasts from Member 2 */}
-      {activeBroadcasts.length > 0 && portalMode === 'citizen' && (
-        <div className="mx-auto mt-2 max-w-2xl px-3">
-          {activeBroadcasts.slice(0, 2).map((bc) => (
-            <div
-              key={bc.id}
-              data-testid="citizen-broadcast-banner"
-              className="mb-2 flex items-start gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 p-3 text-xs text-amber-100"
-            >
-              <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-              <div>
-                <p className="font-bold">
-                  [{bc.severity.toUpperCase()}] {bc.title}
-                </p>
-                <p className="text-[11px] text-amber-200/90">{bc.message}</p>
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <StatusHeader
+          breadcrumb={VIEW_TITLES[activeView]}
+          stationLabel={stationLabel}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        />
+
+        {/* Live Emergency Broadcasts Banner on Citizen Portal */}
+        {activeBroadcasts.length > 0 && isCitizenView && (
+          <div className="mx-auto mt-3 w-full max-w-2xl px-4">
+            {activeBroadcasts.slice(0, 2).map((bc) => (
+              <div
+                key={bc.id}
+                data-testid="citizen-broadcast-banner"
+                className="mb-2 flex items-start gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 p-3 text-xs text-amber-100"
+              >
+                <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                <div>
+                  <p className="font-bold">
+                    [{bc.severity.toUpperCase()}] {bc.title}
+                  </p>
+                  <p className="text-[11px] text-amber-200/90">{bc.message}</p>
+                </div>
               </div>
+            ))}
+          </div>
+        )}
+
+        <main className="flex-1 px-4 py-5 pb-24 lg:px-6 lg:pb-8">
+          {activeView === 'overview' && (
+            <div className="mx-auto max-w-6xl">
+              <WorkspaceOverview activeStation={station} onSelectStation={applyStation} />
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {portalMode === 'responder' ? (
-        <ResponderDashboardPage />
-      ) : portalMode === 'sheltergrid' ? (
-        <ShelterGridPage />
-      ) : (
-        <>
-          <main className="mx-auto max-w-2xl px-3 py-4">
-            {activeTab === 'sos' && <CitizenPortalPage onNavigateTab={setActiveTab} />}
-            {activeTab === 'tracker' && <TrackerPage />}
-            {activeTab === 'lifeguard' && <LifeGuardPage />}
-            {activeTab === 'blackout' && <BlackoutPage />}
-            {activeTab === 'shelters' && <SheltersPage />}
-          </main>
+          {activeView === 'tactical_map' && (
+            <div className="mx-auto max-w-6xl space-y-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-400">
+                  — Live Situation Awareness
+                </p>
+                <h2 className="mt-1 text-2xl font-bold text-white">Tactical Map</h2>
+              </div>
+              <TacticalMap
+                incidents={incidents}
+                shelters={shelters}
+                resources={resources}
+                hazards={hazards}
+                roadGraph={roadGraph}
+                activeRoute={tacticalRoute}
+                isOnline={isOnline}
+              />
+            </div>
+          )}
 
-          {/* Mobile-First Bottom Navigation */}
+          {(activeView === 'responder_dashboard' ||
+            activeView === 'incident_queue' ||
+            activeView === 'response_units' ||
+            activeView === 'broadcasts') && (
+            <div className="mx-auto max-w-6xl">
+              <ResponderDashboardPage initialSubTab={commandSubTab} />
+            </div>
+          )}
+
+          {activeView === 'shelter_management' && <ShelterGridPage />}
+
+          {activeView === 'doomsday_simulator' && (
+            <div className="mx-auto max-w-6xl space-y-5">
+              <DoomsdaySimulator />
+              <TacticalMap
+                incidents={incidents}
+                shelters={shelters}
+                resources={resources}
+                hazards={hazards}
+                roadGraph={roadGraph}
+                activeRoute={tacticalRoute}
+                isOnline={isOnline}
+              />
+            </div>
+          )}
+
+          {activeView === 'blackout_protocol' && (
+            <div className="mx-auto max-w-2xl">
+              <BlackoutPage />
+            </div>
+          )}
+
+          {activeView === 'citizen_portal' && (
+            <div className="mx-auto max-w-2xl">
+              {activeTab === 'sos' && <CitizenPortalPage onNavigateTab={setActiveTab} />}
+              {activeTab === 'tracker' && <TrackerPage />}
+              {activeTab === 'lifeguard' && <LifeGuardPage />}
+              {activeTab === 'blackout' && <BlackoutPage />}
+              {activeTab === 'shelters' && <SheltersPage />}
+            </div>
+          )}
+        </main>
+
+        {/* Mobile-First Citizen Bottom Navigation */}
+        {activeView === 'citizen_portal' && (
           <nav
             aria-label="Primary Citizen Navigation"
-            className={`fixed bottom-0 left-0 right-0 z-30 border-t px-1 py-1.5 backdrop-blur-md ${
+            className={`fixed bottom-0 left-0 right-0 z-30 border-t px-1 py-1.5 backdrop-blur-md lg:left-60 ${
               lowPowerMode
                 ? 'border-neutral-800 bg-black'
                 : 'border-aegis-border bg-aegis-surface/95'
             }`}
           >
             <div className="mx-auto grid max-w-2xl grid-cols-5 gap-1">
-              {navItems.map(({ id, label, Icon, badge }) => {
+              {citizenNavItems.map(({ id, label, Icon, badge }) => {
                 const active = activeTab === id;
                 return (
                   <button
@@ -237,7 +539,7 @@ export const CitizenPortalShell: React.FC<{
                     data-testid={`nav-tab-${id}`}
                     className={`relative flex min-h-[48px] flex-col items-center justify-center rounded-xl px-1 py-1 text-[10px] font-bold transition-colors ${
                       active
-                        ? 'bg-red-600/20 text-red-300 ring-1 ring-red-500/40'
+                        ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
                         : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
                     }`}
                   >
@@ -253,15 +555,15 @@ export const CitizenPortalShell: React.FC<{
               })}
             </div>
           </nav>
-        </>
-      )}
+        )}
+      </div>
     </div>
   );
 };
 
-export function App() {
+export function App({ initialRole }: { initialRole?: AuthRole } = {}) {
   return (
-    <AegisProvider>
+    <AegisProvider initialRole={initialRole}>
       <CitizenPortalShell />
     </AegisProvider>
   );
