@@ -30,6 +30,8 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
 }
 
 beforeEach(async () => {
+  vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
   setSimulatedOfflineMode(false);
   registerMember2Service(null);
   registerMember2Transport(null);
