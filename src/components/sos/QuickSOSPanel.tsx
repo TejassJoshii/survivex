@@ -139,61 +139,64 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
     displayIncident.deliveryState !== 'acknowledged_by_responder';
 
   return (
-    <div className="space-y-4">
-      {/* Primary 1-Touch SOS Zone */}
+    <div className="space-y-5">
+      {/* Minimal Centered SOS Hero Surface */}
       <section
-        className={`rounded-2xl border p-5 text-center ${
+        className={`rounded-2xl border p-6 text-center ${
           lowPowerMode
             ? 'border-neutral-800 bg-black'
-            : 'border-aegis-border bg-gradient-to-b from-aegis-card to-aegis-surface'
+            : 'border-white/[0.07] bg-[#0E1219]'
         }`}
       >
-        <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="mb-6 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setIsSilent((s) => !s)}
             aria-pressed={isSilent}
             data-testid="silent-sos-toggle"
-            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
               isSilent
-                ? 'border-purple-500/60 bg-purple-950/60 text-purple-200'
-                : 'border-aegis-border bg-slate-900/60 text-slate-300'
+                ? 'bg-purple-500/15 text-purple-200 ring-1 ring-purple-500/40'
+                : 'text-slate-400 ring-1 ring-white/[0.08] hover:bg-white/[0.04] hover:text-slate-200'
             }`}
           >
-            <VolumeX className="h-4 w-4" />
+            <VolumeX className="h-3.5 w-3.5" />
             <span>{t.silentSosLabel}</span>
           </button>
-          <span className="text-[11px] text-slate-400">{t.silentSosDesc}</span>
+          <span className="text-[11px] text-slate-500">{t.silentSosDesc}</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleOneTouchSOS()}
-          disabled={submitting}
-          data-testid="quick-sos-button"
-          className={`mx-auto flex h-44 w-44 flex-col items-center justify-center rounded-full border-4 border-red-300/40 bg-gradient-to-b from-red-500 to-red-700 text-white shadow-2xl transition-transform active:scale-95 disabled:opacity-70 ${
-            lowPowerMode ? '' : 'animate-sos-pulse'
-          }`}
-        >
-          <AlertOctagon className="mb-1.5 h-12 w-12" />
-          <span className="text-xl font-black tracking-wide">{t.sosButtonLabel}</span>
-          <span className="mt-1 px-3 text-[11px] font-medium text-red-100">
-            {submitting ? '...' : t.sosButtonSub}
-          </span>
-        </button>
+        {/* One-Touch Emergency Trigger */}
+        <div className="py-2">
+          <button
+            type="button"
+            onClick={() => void handleOneTouchSOS()}
+            disabled={submitting}
+            data-testid="quick-sos-button"
+            className={`mx-auto flex h-44 w-44 flex-col items-center justify-center rounded-full border border-red-400/35 bg-gradient-to-b from-red-500 to-red-700 text-white shadow-[0_0_50px_-12px_rgba(239,68,68,0.55)] transition active:scale-95 disabled:opacity-70 ${
+              lowPowerMode ? '' : 'animate-sos-pulse'
+            }`}
+          >
+            <AlertOctagon className="mb-2 h-11 w-11 stroke-[1.75]" />
+            <span className="text-lg font-bold tracking-wider">{t.sosButtonLabel}</span>
+            <span className="mt-1 px-4 text-[10px] font-medium text-red-100/85">
+              {submitting ? 'Sending...' : t.sosButtonSub}
+            </span>
+          </button>
+        </div>
 
-        {/* Quick Optional Category Chips */}
-        <div className="mt-5 grid grid-cols-4 gap-1.5">
+        {/* Subtle Category Pill Strip */}
+        <div className="mt-7 flex flex-wrap justify-center gap-1.5">
           {CATEGORY_LIST.map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
               data-testid={`sos-cat-${cat}`}
-              className={`rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${
+              className={`rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
                 category === cat
-                  ? 'border-red-400 bg-red-600/25 text-white'
-                  : 'border-aegis-border bg-slate-900/50 text-slate-300 hover:bg-slate-800'
+                  ? 'bg-orange-500/20 text-orange-200 ring-1 ring-orange-500/50'
+                  : 'bg-white/[0.03] text-slate-400 ring-1 ring-white/[0.06] hover:bg-white/[0.06] hover:text-slate-200'
               }`}
             >
               {t.categories[cat]}
@@ -202,20 +205,23 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
         </div>
       </section>
 
-      {/* Active Incident Honest Status + Fallbacks */}
+      {/* Active Incident Status Card */}
       {displayIncident && (
         <section
           data-testid="sos-confirmation-card"
           className={`rounded-2xl border p-4 ${
-            lowPowerMode ? 'border-neutral-800 bg-black' : 'border-aegis-border bg-aegis-card'
+            lowPowerMode ? 'border-neutral-800 bg-black' : 'border-white/[0.07] bg-[#0E1219]'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <p className="text-[10px] font-medium uppercase tracking-widest text-slate-500">
                 {t.sosCreatedBanner}
               </p>
-              <p className="font-mono text-sm font-bold text-white" data-testid="active-incident-id">
+              <p
+                className="mt-0.5 font-mono text-sm font-semibold text-white"
+                data-testid="active-incident-id"
+              >
                 {displayIncident.id}
               </p>
             </div>
@@ -226,85 +232,89 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
             <div
               role="alert"
               data-testid="offline-honesty-warning"
-              className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200"
+              className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2.5 text-xs leading-relaxed text-amber-200/90"
             >
               {t.offlineHonestyWarning}
             </div>
           )}
 
-          <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-300">
-            <div className="flex items-center gap-1.5 rounded-lg bg-slate-900/60 p-2">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-              <span className="truncate">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[11px] text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 text-sky-400" />
+              <span>
                 {displayIncident.location.lat !== null && displayIncident.location.lng !== null
                   ? `${displayIncident.location.lat.toFixed(4)}, ${displayIncident.location.lng.toFixed(4)} (${displayIncident.location.source})`
                   : 'Location unavailable'}
               </span>
-            </div>
-            <div className="rounded-lg bg-slate-900/60 p-2 text-right font-mono text-[11px]">
+            </span>
+            <span className="font-mono tabular-nums text-slate-500">
               {new Date(displayIncident.createdAt).toLocaleTimeString()}
-            </div>
+            </span>
           </div>
 
-          {/* SMS & Cross-Module Actions */}
+          {/* Clean 2x2 Fallback & Navigation Actions */}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <a
               href={buildSmsFallbackUri(displayIncident)}
               data-testid="sms-fallback-link"
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs font-medium text-sky-300 ring-1 ring-white/[0.08] transition hover:bg-white/[0.08]"
             >
-              <MessageSquare className="h-4 w-4" />
+              <MessageSquare className="h-3.5 w-3.5" />
               <span>{t.smsFallbackBtn}</span>
             </a>
 
             <button
               type="button"
               onClick={() => void handleCopySms()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-aegis-border bg-slate-900/70 px-3 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs font-medium text-slate-300 ring-1 ring-white/[0.08] transition hover:bg-white/[0.08]"
             >
-              <Copy className="h-4 w-4" />
-              <span>{copiedSms ? 'Copied!' : t.copySmsBtn}</span>
+              <Copy className="h-3.5 w-3.5" />
+              <span>{copiedSms ? 'Copied' : t.copySmsBtn}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigateTab('lifeguard')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs font-medium text-emerald-300 ring-1 ring-white/[0.08] transition hover:bg-white/[0.08]"
             >
-              <HeartPulse className="h-4 w-4" />
+              <HeartPulse className="h-3.5 w-3.5" />
               <span>{t.navLifeGuard}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigateTab('blackout')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-500/15 px-3 py-2.5 text-xs font-bold text-purple-200 hover:bg-purple-500/25"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs font-medium text-purple-300 ring-1 ring-white/[0.08] transition hover:bg-white/[0.08]"
             >
-              <QrCode className="h-4 w-4" />
+              <QrCode className="h-3.5 w-3.5" />
               <span>{t.navBlackout}</span>
             </button>
           </div>
         </section>
       )}
 
-      {/* Optional Detailed Reporting + Voice Input */}
+      {/* Optional Details Drawer */}
       <section
         className={`rounded-2xl border ${
-          lowPowerMode ? 'border-neutral-800 bg-black' : 'border-aegis-border bg-aegis-card'
+          lowPowerMode ? 'border-neutral-800 bg-black' : 'border-white/[0.07] bg-[#0E1219]'
         }`}
       >
         <button
           type="button"
           onClick={() => setShowDetails((v) => !v)}
           data-testid="toggle-optional-details"
-          className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-bold text-slate-200"
+          className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-medium text-slate-300 transition hover:text-white"
         >
           <span>{t.optionalDetailsTitle}</span>
-          {showDetails ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          {showDetails ? (
+            <ChevronUp className="h-4 w-4 text-slate-500" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-slate-500" />
+          )}
         </button>
 
         {showDetails && (
-          <div className="space-y-3 border-t border-aegis-border p-4 text-xs">
+          <div className="space-y-3 border-t border-white/[0.06] p-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <VoiceInputButton
                 onTranscript={(text) => {
@@ -313,7 +323,7 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
                 }}
               />
               {voiceTranscript && (
-                <span className="text-[11px] text-emerald-300">Voice captured</span>
+                <span className="text-[11px] text-emerald-400">Voice captured</span>
               )}
             </div>
 
@@ -326,7 +336,7 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
                   max={500}
                   value={peopleCount}
                   onChange={(e) => setPeopleCount(e.target.value)}
-                  className="w-full rounded-lg border border-aegis-border bg-slate-950 px-2.5 py-2 text-white"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#080A0F] px-2.5 py-2 text-white focus:border-orange-500/60 focus:outline-none"
                 />
               </label>
               <label className="block">
@@ -337,7 +347,7 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
                   max={500}
                   value={injuredCount}
                   onChange={(e) => setInjuredCount(e.target.value)}
-                  className="w-full rounded-lg border border-aegis-border bg-slate-950 px-2.5 py-2 text-white"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#080A0F] px-2.5 py-2 text-white focus:border-orange-500/60 focus:outline-none"
                 />
               </label>
               <label className="flex flex-col justify-end">
@@ -345,13 +355,13 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
                   type="button"
                   onClick={() => setTrapped((v) => !v)}
                   aria-pressed={trapped}
-                  className={`rounded-lg border px-2 py-2 font-semibold ${
+                  className={`rounded-xl border px-2 py-2 font-medium transition ${
                     trapped
-                      ? 'border-red-500 bg-red-600/25 text-red-200'
-                      : 'border-aegis-border bg-slate-950 text-slate-300'
+                      ? 'border-red-500/50 bg-red-500/15 text-red-200'
+                      : 'border-white/[0.08] bg-[#080A0F] text-slate-300'
                   }`}
                 >
-                  {trapped ? 'Trapped: YES' : 'Trapped: NO'}
+                  {trapped ? 'Trapped: Yes' : 'Trapped: No'}
                 </button>
               </label>
             </div>
@@ -361,7 +371,7 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Optional landmark, floor number, hazards, medical needs..."
-              className="w-full rounded-xl border border-aegis-border bg-slate-950 p-3 text-xs text-white placeholder:text-slate-500"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#080A0F] p-3 text-xs text-white placeholder:text-slate-600 focus:border-orange-500/60 focus:outline-none"
             />
 
             {displayIncident && (
@@ -370,12 +380,12 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
                   type="button"
                   onClick={() => void handleAttachOptionalDetails()}
                   data-testid="save-optional-details-btn"
-                  className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-500"
+                  className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-orange-500"
                 >
                   Update {displayIncident.id}
                 </button>
                 {detailsSavedMessage && (
-                  <span className="text-xs text-emerald-300">{detailsSavedMessage}</span>
+                  <span className="text-xs text-emerald-400">{detailsSavedMessage}</span>
                 )}
               </div>
             )}

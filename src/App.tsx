@@ -241,10 +241,10 @@ export const CitizenPortalShell: React.FC<{
 
         <nav
           aria-label="Primary Citizen Navigation"
-          className={`fixed bottom-0 left-0 right-0 z-30 border-t px-1 py-1.5 backdrop-blur-md ${
+          className={`fixed bottom-0 left-0 right-0 z-30 border-t px-2 py-2 ${
             lowPowerMode
-              ? 'border-neutral-800 bg-black'
-              : 'border-aegis-border bg-aegis-surface/95'
+              ? 'border-neutral-900 bg-black'
+              : 'border-white/[0.06] bg-[#0B0E14]/90 backdrop-blur-xl'
           }`}
         >
           <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
@@ -256,16 +256,16 @@ export const CitizenPortalShell: React.FC<{
                   type="button"
                   onClick={() => setActiveTab(id)}
                   data-testid={`nav-tab-${id}`}
-                  className={`relative flex min-h-[48px] flex-col items-center justify-center rounded-xl px-1 py-1 text-[10px] font-bold transition-colors ${
+                  className={`relative flex min-h-[48px] flex-col items-center justify-center rounded-xl px-1 py-1 text-[10px] font-medium transition ${
                     active
-                      ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
-                      : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                      ? 'bg-white/[0.06] text-orange-400'
+                      : 'text-slate-500 hover:bg-white/[0.03] hover:text-slate-300'
                   }`}
                 >
-                  <Icon className="mb-0.5 h-5 w-5" />
+                  <Icon className="mb-0.5 h-5 w-5 stroke-[1.75]" />
                   <span className="truncate">{label}</span>
                   {typeof badge === 'number' && (
-                    <span className="absolute right-2 top-1 rounded-full bg-red-600 px-1.5 text-[9px] font-black text-white">
+                    <span className="absolute right-2.5 top-1 rounded-full bg-red-500 px-1.5 text-[9px] font-bold text-white">
                       {badge}
                     </span>
                   )}
@@ -708,10 +708,10 @@ export const CitizenPortalShell: React.FC<{
         {activeView === 'citizen_portal' && (
           <nav
             aria-label="Primary Citizen Navigation"
-            className={`fixed bottom-0 left-0 right-0 z-30 border-t px-1 py-1.5 backdrop-blur-md lg:left-60 ${
+            className={`fixed bottom-0 left-0 right-0 z-30 border-t px-2 py-2 lg:left-60 ${
               lowPowerMode
-                ? 'border-neutral-800 bg-black'
-                : 'border-aegis-border bg-aegis-surface/95'
+                ? 'border-neutral-900 bg-black'
+                : 'border-white/[0.06] bg-[#0B0E14]/90 backdrop-blur-xl'
             }`}
           >
             <div className="mx-auto grid max-w-2xl grid-cols-5 gap-1">
@@ -723,16 +723,16 @@ export const CitizenPortalShell: React.FC<{
                     type="button"
                     onClick={() => setActiveTab(id)}
                     data-testid={`nav-tab-${id}`}
-                    className={`relative flex min-h-[48px] flex-col items-center justify-center rounded-xl px-1 py-1 text-[10px] font-bold transition-colors ${
+                    className={`relative flex min-h-[48px] flex-col items-center justify-center rounded-xl px-1 py-1 text-[10px] font-medium transition ${
                       active
-                        ? 'border border-orange-500/40 bg-orange-500/15 text-orange-300'
-                        : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                        ? 'bg-white/[0.06] text-orange-400'
+                        : 'text-slate-500 hover:bg-white/[0.03] hover:text-slate-300'
                     }`}
                   >
-                    <Icon className="mb-0.5 h-5 w-5" />
+                    <Icon className="mb-0.5 h-5 w-5 stroke-[1.75]" />
                     <span className="truncate">{label}</span>
                     {typeof badge === 'number' && (
-                      <span className="absolute right-2 top-1 rounded-full bg-red-600 px-1.5 text-[9px] font-black text-white">
+                      <span className="absolute right-2.5 top-1 rounded-full bg-red-500 px-1.5 text-[9px] font-bold text-white">
                         {badge}
                       </span>
                     )}
