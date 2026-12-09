@@ -25,11 +25,10 @@ Since no GitHub CLI (`gh`) or remote token is configured locally, publish using 
 3. Click **Publish repository** → name it `aegis-disaster-management`
 
 ### Option B — Terminal + GitHub.com
-1. Create an empty repository on https://github.com/new (e.g., `aegis-disaster-management`, **do not** initialize with README/gitignore).
+1. Repository URL: https://github.com/TejassJoshii/survivex
 2. Run:
    ```bash
    cd /Users/tejasjoshi/.gemini/antigravity/scratch/aegis-citizen-portal
-   git remote add origin https://github.com/<YOUR_USERNAME>/aegis-disaster-management.git
    git push -u origin main
    ```
 
@@ -37,9 +36,8 @@ Since no GitHub CLI (`gh`) or remote token is configured locally, publish using 
 
 ## 2. Add Member 2 and Member 3 as Collaborators on GitHub
 
-1. Open your GitHub repository → **Settings → Collaborators** (or **Collaborators and teams**).
-2. Click **Add people** and enter Member 2's and Member 3's GitHub usernames or emails.
-3. They must accept the invitation email/notification on GitHub.
+1. Open **https://github.com/TejassJoshii/survivex/settings/access** → **Add people** and enter Member 2's and Member 3's GitHub usernames or emails.
+2. They must accept the invitation email/notification on GitHub.
 
 ---
 
@@ -48,8 +46,8 @@ Since no GitHub CLI (`gh`) or remote token is configured locally, publish using 
 Once added, Member 2 and Member 3 run:
 
 ```bash
-git clone https://github.com/<YOUR_USERNAME>/aegis-disaster-management.git
-cd aegis-disaster-management
+git clone https://github.com/TejassJoshii/survivex.git
+cd survivex
 npm install
 ```
 
