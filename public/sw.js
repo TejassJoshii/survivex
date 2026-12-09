@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'aegis-citizen-v1';
+const CACHE_VERSION = 'survivex-v3';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/aegis-icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -28,6 +28,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Never intercept Vite dev modules, HMR, or LAN SSE sync streams
+  if (
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/__aegis_sync') ||
+    request.headers.get('accept')?.includes('text/event-stream')
+  ) {
+    return;
+  }
+
   // Navigation requests: network first with offline app-shell fallback
   if (request.mode === 'navigate') {
     event.respondWith(
@@ -42,21 +53,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets (JS, CSS, SVG, manifest): stale-while-revalidate
+  // Network-first with offline cache fallback so updates always appear immediately when online
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok) {
+          const clone = response.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });
 

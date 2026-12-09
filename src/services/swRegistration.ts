@@ -23,6 +23,29 @@ export async function registerServiceWorker(
     return unsupported;
   }
 
+  // In Vite dev mode, unregister stale service workers so HMR and UI edits always show immediately
+  const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+  if (isDev) {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+      if (typeof caches !== 'undefined') {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+    const devStatus: SwStatus = {
+      supported: true,
+      registered: false,
+      offlineReady: false,
+      updateAvailable: false
+    };
+    onStatusChange?.(devStatus);
+    return devStatus;
+  }
+
   try {
     const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
 
