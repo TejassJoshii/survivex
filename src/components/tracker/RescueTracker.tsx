@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   Clock,
@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Radio,
   RefreshCw,
+  Send,
   ShieldCheck,
   Truck
 } from 'lucide-react';
@@ -30,11 +31,25 @@ const IncidentCard: React.FC<{ incident: Incident; lowPowerMode: boolean }> = ({
   incident,
   lowPowerMode
 }) => {
-  const { t } = useAegis();
+  const { t, messages, commandService, currentUser } = useAegis();
+  const [replyText, setReplyText] = useState('');
   const currentIdx = stageIndex(incident.rescueStatus);
   const notDelivered =
     incident.deliveryState !== 'delivered_to_server' &&
     incident.deliveryState !== 'acknowledged_by_responder';
+  const thread = messages.filter((m) => m.incidentId === incident.id);
+
+  const handleCitizenReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyText.trim()) return;
+    await commandService.sendResponderMessage(
+      incident.id,
+      currentUser.role,
+      currentUser.displayName,
+      replyText
+    );
+    setReplyText('');
+  };
 
   return (
     <article
@@ -45,11 +60,16 @@ const IncidentCard: React.FC<{ incident: Incident; lowPowerMode: boolean }> = ({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-sm font-bold text-white">{incident.id}</span>
             <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-200">
               {t.categories[incident.category]}
             </span>
+            {incident.priority && (
+              <span className="rounded-md bg-red-600/20 px-2 py-0.5 text-[10px] font-bold text-red-200">
+                {incident.priority}
+              </span>
+            )}
             {incident.sourceChannel === 'blackout_qr_relay' && (
               <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-200">
                 <Radio className="h-3 w-3" />
@@ -157,6 +177,46 @@ const IncidentCard: React.FC<{ incident: Incident; lowPowerMode: boolean }> = ({
           <MessageSquare className="h-3.5 w-3.5" />
           SMS Fallback
         </a>
+      </div>
+
+      {/* Real-time Responder Communication Thread */}
+      <div
+        data-testid={`tracker-messages-${incident.id}`}
+        className="mt-3 space-y-2 border-t border-aegis-border pt-3"
+      >
+        {thread.length > 0 && (
+          <div className="space-y-1.5">
+            {thread.map((msg) => (
+              <div
+                key={msg.id}
+                className={`rounded-lg px-2.5 py-1.5 text-xs ${
+                  msg.senderRole === 'citizen'
+                    ? 'bg-slate-800/80 text-slate-200'
+                    : 'border border-sky-500/30 bg-sky-500/10 text-sky-100'
+                }`}
+              >
+                <span className="font-bold">{msg.senderName}: </span>
+                <span>{msg.body}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <form onSubmit={(e) => void handleCitizenReply(e)} className="flex gap-1.5">
+          <input
+            type="text"
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+            placeholder="Message responder..."
+            className="flex-1 rounded-lg border border-aegis-border bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
+          />
+          <button
+            type="submit"
+            disabled={!replyText.trim()}
+            className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5" />
+          </button>
+        </form>
       </div>
     </article>
   );

@@ -1,12 +1,23 @@
 /**
- * Shared integration contracts for AEGIS Disaster Management.
+ * Shared integration contracts for AEGIS / SurviveX Disaster Management.
  *
- * Member 1 (Citizen Portal, QuickSOS, LifeGuard AI, Blackout Protocol)
- * consumes Member 2's shared IncidentDataService & sync contracts and
- * Member 3's ShelterService without creating an independent backend.
+ * Common data interfaces, auth roles, and service contracts shared across:
+ * - Member 1: Citizen Portal, QuickSOS, LifeGuard AI, Blackout Protocol
+ * - Member 2: Shared Backend (Firestore + IndexedDB), Command Dashboard, Intelligence Engine
+ * - Member 3: Shelter Recommendations & Routing
  */
 
 export type LanguageCode = 'en' | 'hi' | 'mr';
+
+export type AuthRole = 'citizen' | 'responder' | 'commander' | 'shelter_coordinator';
+
+export interface AppUser {
+  uid: string;
+  displayName: string;
+  role: AuthRole;
+  assignedUnitId?: string;
+  shelterId?: string;
+}
 
 export type EmergencyCategory =
   | 'medical'
@@ -19,6 +30,8 @@ export type EmergencyCategory =
   | 'other';
 
 export type SeverityLevel = 'low' | 'moderate' | 'high' | 'critical';
+
+export type PriorityLevel = 'P1_CRITICAL' | 'P2_HIGH' | 'P3_MODERATE' | 'P4_LOW';
 
 /**
  * Delivery lifecycle states.
@@ -73,6 +86,8 @@ export interface Incident {
   category: EmergencyCategory;
   severity: SeverityLevel;
   severityScore: number;
+  priority?: PriorityLevel;
+  confirmedPriority?: boolean;
   isSilent: boolean;
   location: LocationReading;
   peopleCount?: number;
@@ -83,8 +98,13 @@ export interface Incident {
   deliveryState: DeliveryState;
   rescueStatus: RescueStatus;
   assignedUnit?: string;
+  assignedUnitId?: string;
   responderEtaMinutes?: number;
   responderNotes?: string;
+  acknowledgedAt?: string;
+  acknowledgedBy?: string;
+  mergedIntoIncidentId?: string;
+  version?: number;
   lifeguardTriage?: LifeGuardTriagePayload;
   sourceChannel: 'citizen_portal' | 'blackout_qr_relay' | 'sms_fallback';
   originDeviceId: string;
@@ -92,6 +112,92 @@ export interface Incident {
   syncAttempts: number;
   lastSyncAttemptAt?: string;
   lastError?: string;
+}
+
+export type ResourceType =
+  | 'ambulance'
+  | 'fire_engine'
+  | 'usar_rescue'
+  | 'boat_team'
+  | 'medical_van'
+  | 'supply_truck';
+
+export type ResourceStatus = 'available' | 'dispatched' | 'on_scene' | 'maintenance';
+
+export interface ResourceUnit {
+  id: string;
+  name: string;
+  type: ResourceType;
+  capabilities: string[];
+  supportedCategories: EmergencyCategory[];
+  status: ResourceStatus;
+  lat: number;
+  lng: number;
+  assignedIncidentId?: string;
+  etaMinutes?: number;
+  crewSize: number;
+  updatedAt: string;
+  version: number;
+}
+
+export interface ResponderMessage {
+  id: string;
+  incidentId: string;
+  senderRole: AuthRole;
+  senderName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface EmergencyBroadcast {
+  id: string;
+  title: string;
+  message: string;
+  severity: SeverityLevel;
+  targetCategories: EmergencyCategory[];
+  radiusKm?: number;
+  createdBy: string;
+  createdAt: string;
+  active: boolean;
+}
+
+export interface ResourceRecommendation {
+  resourceId: string;
+  resourceName: string;
+  resourceType: ResourceType;
+  score: number;
+  distanceKm: number;
+  estimatedEtaMinutes: number;
+  matchedCapabilities: string[];
+  reasons: string[];
+}
+
+export interface TriageRecommendation {
+  incidentId: string;
+  priority: PriorityLevel;
+  autoSeverityScore: number;
+  confidence: number;
+  reasons: string[];
+  recommendedResources: ResourceRecommendation[];
+  duplicateOfId?: string;
+}
+
+export interface DuplicateCandidate {
+  primaryIncidentId: string;
+  duplicateIncidentId: string;
+  distanceMeters: number;
+  timeDiffMinutes: number;
+  similarityScore: number;
+  reason: string;
+}
+
+export interface DelayAlert {
+  incidentId: string;
+  priority: PriorityLevel;
+  elapsedMinutes: number;
+  thresholdMinutes: number;
+  reason: string;
+  severity: 'warning' | 'critical';
 }
 
 export type SyncOperation =
@@ -122,7 +228,7 @@ export interface SyncBatchResult {
 export type IncidentUpdateListener = (incidents: Incident[]) => void;
 
 /**
- * Member 2 Shared Incident Data Layer & Sync Service Contract.
+ * Member 2 Shared Incident Data Layer & Sync Service Contract (Citizen + Sync).
  */
 export interface IncidentDataService {
   submitIncident(incident: Incident): Promise<Incident>;
@@ -140,6 +246,43 @@ export interface IncidentDataService {
   getSyncQueue(): Promise<SyncQueueItem[]>;
   flushSyncQueue(): Promise<SyncBatchResult>;
   subscribeToIncidents(listener: IncidentUpdateListener): () => void;
+}
+
+/**
+ * Member 2 Full Command, Dispatch, Intelligence, & Realtime Communication Contract.
+ */
+export interface CommandDataService extends IncidentDataService {
+  listResources(): Promise<ResourceUnit[]>;
+  subscribeToResources(listener: (resources: ResourceUnit[]) => void): () => void;
+  listMessages(incidentId?: string): Promise<ResponderMessage[]>;
+  subscribeToMessages(listener: (messages: ResponderMessage[]) => void): () => void;
+  listBroadcasts(): Promise<EmergencyBroadcast[]>;
+  subscribeToBroadcasts(listener: (broadcasts: EmergencyBroadcast[]) => void): () => void;
+  acknowledgeIncident(incidentId: string, responderName: string): Promise<Incident>;
+  confirmPriority(incidentId: string, priority: PriorityLevel, actorName: string): Promise<Incident>;
+  dispatchResourceTransaction(
+    incidentId: string,
+    resourceId: string,
+    actorName: string
+  ): Promise<{ incident: Incident; resource: ResourceUnit }>;
+  releaseResource(resourceId: string): Promise<ResourceUnit>;
+  updateRescueStatus(
+    incidentId: string,
+    status: RescueStatus,
+    notes?: string
+  ): Promise<Incident>;
+  sendResponderMessage(
+    incidentId: string,
+    senderRole: AuthRole,
+    senderName: string,
+    body: string
+  ): Promise<ResponderMessage>;
+  mergeDuplicateIncident(primaryId: string, duplicateId: string): Promise<Incident>;
+  publishBroadcast(
+    broadcast: Omit<EmergencyBroadcast, 'id' | 'createdAt' | 'active'>
+  ): Promise<EmergencyBroadcast>;
+  deactivateBroadcast(broadcastId: string): Promise<void>;
+  seedDemoScenario(): Promise<void>;
 }
 
 /**
@@ -183,6 +326,7 @@ export interface ShelterService {
 declare global {
   interface Window {
     __AEGIS_MEMBER2_SERVICE__?: IncidentDataService;
+    __AEGIS_MEMBER2_COMMAND__?: CommandDataService;
     __AEGIS_MEMBER3_SERVICE__?: ShelterService;
   }
 }

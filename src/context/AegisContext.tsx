@@ -1,9 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { UI_TRANSLATIONS, type UiStrings } from '../i18n/translations';
+import { getSharedBackendMode, getSharedDatabaseService, type SharedBackendMode } from '../member2';
 import { idbStore } from '../services/idbStore';
 import { getMember2Service } from '../services/member2Bridge';
 import { registerServiceWorker, requestBackgroundSync, type SwStatus } from '../services/swRegistration';
-import type { Incident, LanguageCode, SyncBatchResult, SyncQueueItem } from '../shared/contracts';
+import { DEMO_ROLE_USERS } from '../shared/auth';
+import type {
+  AppUser,
+  AuthRole,
+  CommandDataService,
+  EmergencyBroadcast,
+  Incident,
+  LanguageCode,
+  ResourceUnit,
+  ResponderMessage,
+  SyncBatchResult,
+  SyncQueueItem
+} from '../shared/contracts';
 
 interface AegisContextValue {
   language: LanguageCode;
@@ -12,8 +25,15 @@ interface AegisContextValue {
   isOnline: boolean;
   lowPowerMode: boolean;
   toggleLowPowerMode: () => void;
+  currentUser: AppUser;
+  setUserRole: (role: AuthRole) => void;
+  backendMode: SharedBackendMode;
+  commandService: CommandDataService;
   incidents: Incident[];
   activeIncident: Incident | undefined;
+  resources: ResourceUnit[];
+  messages: ResponderMessage[];
+  broadcasts: EmergencyBroadcast[];
   syncQueue: SyncQueueItem[];
   swStatus: SwStatus;
   lastSyncResult: SyncBatchResult | null;
@@ -23,13 +43,20 @@ interface AegisContextValue {
 
 const AegisContext = createContext<AegisContextValue | null>(null);
 
-export const AegisProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const AegisProvider: React.FC<{
+  children: React.ReactNode;
+  initialRole?: AuthRole;
+}> = ({ children, initialRole = 'citizen' }) => {
   const [language, setLanguageState] = useState<LanguageCode>('en');
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
   const [lowPowerMode, setLowPowerMode] = useState<boolean>(false);
+  const [currentUser, setCurrentUser] = useState<AppUser>(DEMO_ROLE_USERS[initialRole]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [resources, setResources] = useState<ResourceUnit[]>([]);
+  const [messages, setMessages] = useState<ResponderMessage[]>([]);
+  const [broadcasts, setBroadcasts] = useState<EmergencyBroadcast[]>([]);
   const [syncQueue, setSyncQueue] = useState<SyncQueueItem[]>([]);
   const [lastSyncResult, setLastSyncResult] = useState<SyncBatchResult | null>(null);
   const [swStatus, setSwStatus] = useState<SwStatus>({
@@ -39,12 +66,24 @@ export const AegisProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     updateAvailable: false
   });
 
+  const commandService = useMemo(() => getSharedDatabaseService(), []);
+  const backendMode = useMemo(() => getSharedBackendMode(), []);
+
   const refreshData = useCallback(async () => {
     const svc = getMember2Service();
-    const [incList, queueList] = await Promise.all([svc.listIncidents(), svc.getSyncQueue()]);
+    const [incList, queueList, resList, msgList, bcList] = await Promise.all([
+      svc.listIncidents(),
+      svc.getSyncQueue(),
+      commandService.listResources(),
+      commandService.listMessages(),
+      commandService.listBroadcasts()
+    ]);
     setIncidents(incList);
     setSyncQueue(queueList);
-  }, []);
+    setResources(resList);
+    setMessages(msgList);
+    setBroadcasts(bcList);
+  }, [commandService]);
 
   const flushSyncNow = useCallback(async (): Promise<SyncBatchResult> => {
     const svc = getMember2Service();
@@ -73,10 +112,13 @@ export const AegisProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     })();
 
     const svc = getMember2Service();
-    const unsubscribe = svc.subscribeToIncidents((updated) => {
+    const unsubIncidents = svc.subscribeToIncidents((updated) => {
       setIncidents(updated);
       void svc.getSyncQueue().then(setSyncQueue);
     });
+    const unsubResources = commandService.subscribeToResources(setResources);
+    const unsubMessages = commandService.subscribeToMessages(setMessages);
+    const unsubBroadcasts = commandService.subscribeToBroadcasts(setBroadcasts);
 
     void registerServiceWorker(
       () => {
@@ -97,11 +139,14 @@ export const AegisProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     window.addEventListener('offline', handleOffline);
 
     return () => {
-      unsubscribe();
+      unsubIncidents();
+      unsubResources();
+      unsubMessages();
+      unsubBroadcasts();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [flushSyncNow, refreshData]);
+  }, [commandService, flushSyncNow, refreshData]);
 
   const setLanguage = useCallback((lang: LanguageCode) => {
     setLanguageState(lang);
@@ -114,6 +159,10 @@ export const AegisProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       void idbStore.setMeta('lowPowerMode', next);
       return next;
     });
+  }, []);
+
+  const setUserRole = useCallback((role: AuthRole) => {
+    setCurrentUser(DEMO_ROLE_USERS[role]);
   }, []);
 
   const activeIncident = useMemo(
@@ -129,8 +178,15 @@ export const AegisProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isOnline,
       lowPowerMode,
       toggleLowPowerMode,
+      currentUser,
+      setUserRole,
+      backendMode,
+      commandService,
       incidents,
       activeIncident,
+      resources,
+      messages,
+      broadcasts,
       syncQueue,
       swStatus,
       lastSyncResult,
@@ -143,8 +199,15 @@ export const AegisProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isOnline,
       lowPowerMode,
       toggleLowPowerMode,
+      currentUser,
+      setUserRole,
+      backendMode,
+      commandService,
       incidents,
       activeIncident,
+      resources,
+      messages,
+      broadcasts,
       syncQueue,
       swStatus,
       lastSyncResult,

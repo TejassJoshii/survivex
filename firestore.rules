@@ -1,0 +1,87 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userRole() {
+      return isSignedIn()
+        ? (
+            request.auth.token.role != null
+              ? request.auth.token.role
+              : get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+          )
+        : 'citizen';
+    }
+
+    function isResponderOrCommander() {
+      return isSignedIn() && (userRole() == 'responder' || userRole() == 'commander');
+    }
+
+    function isCommander() {
+      return isSignedIn() && userRole() == 'commander';
+    }
+
+    function isShelterCoordinator() {
+      return isSignedIn() && (userRole() == 'shelter_coordinator' || userRole() == 'commander');
+    }
+
+    // Citizen devices can submit SOS without mandatory account registration,
+    // or read incidents matching their originDeviceId. Responders/commanders manage triage & dispatch.
+    match /incidents/{incidentId} {
+      allow create: if request.resource.data.id == incidentId
+        && request.resource.data.severityScore >= 1
+        && request.resource.data.severityScore <= 10
+        && request.resource.data.deliveryState != 'acknowledged_by_responder';
+
+      allow read: if isResponderOrCommander()
+        || (isSignedIn() && resource.data.originDeviceId == request.auth.uid);
+
+      allow update: if isResponderOrCommander()
+        || (
+          // Citizen / Blackout relay updates cannot forge responder acknowledgment or unit dispatch
+          request.resource.data.deliveryState != 'acknowledged_by_responder'
+          && request.resource.data.assignedUnit == resource.data.assignedUnit
+          && request.resource.data.originDeviceId == resource.data.originDeviceId
+        );
+
+      allow delete: if isCommander();
+    }
+
+    // Rescue units: readable by authenticated personnel, transactional updates by responders/commanders
+    match /resources/{resourceId} {
+      allow read: if isResponderOrCommander();
+      allow create, delete: if isCommander();
+      allow update: if isResponderOrCommander()
+        && request.resource.data.version == resource.data.version + 1;
+    }
+
+    // Incident communication messages
+    match /messages/{messageId} {
+      allow read: if isSignedIn() || isResponderOrCommander();
+      allow create: if request.resource.data.id == messageId
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 1000;
+      allow update, delete: if isCommander();
+    }
+
+    // Emergency broadcasts: readable by all citizens, writable only by commanders
+    match /broadcasts/{broadcastId} {
+      allow read: if true;
+      allow create, update, delete: if isCommander();
+    }
+
+    // Member 3 shelters: readable by all citizens (including offline sync), writable by coordinators
+    match /shelters/{shelterId} {
+      allow read: if true;
+      allow create, update, delete: if isShelterCoordinator();
+    }
+
+    // User role directory
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isCommander());
+      allow write: if isCommander();
+    }
+  }
+}

@@ -1,0 +1,875 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  Clock,
+  CopyCheck,
+  Database,
+  Megaphone,
+  Radio,
+  Send,
+  Shield,
+  Sparkles,
+  Truck,
+  Users
+} from 'lucide-react';
+import { DeliveryStateBadge } from '../../components/common/DeliveryStateBadge';
+import { useAegis } from '../../context/AegisContext';
+import { member3ShelterBridge } from '../../services/member3Bridge';
+import { hasPermission } from '../../shared/auth';
+import type {
+  EmergencyCategory,
+  Incident,
+  PriorityLevel,
+  RescueStatus,
+  SeverityLevel,
+  ShelterRecommendation
+} from '../../shared/contracts';
+import {
+  computeTriageRecommendation,
+  detectDuplicateIncidents,
+  evaluateDelayAlerts,
+  sortIncidentsByPriority
+} from '../intelligenceEngine';
+
+type CommandSubTab = 'queue' | 'resources' | 'broadcasts' | 'shelters';
+
+const PRIORITIES: PriorityLevel[] = ['P1_CRITICAL', 'P2_HIGH', 'P3_MODERATE', 'P4_LOW'];
+const RESCUE_STATUSES: RescueStatus[] = [
+  'pending_dispatch',
+  'dispatched',
+  'en_route',
+  'arrived',
+  'resolved'
+];
+
+const PRIORITY_STYLES: Record<PriorityLevel, string> = {
+  P1_CRITICAL: 'bg-red-600/25 text-red-200 border-red-500/60',
+  P2_HIGH: 'bg-orange-500/20 text-orange-200 border-orange-500/50',
+  P3_MODERATE: 'bg-amber-500/15 text-amber-200 border-amber-500/40',
+  P4_LOW: 'bg-sky-500/15 text-sky-200 border-sky-500/40'
+};
+
+export const ResponderDashboard: React.FC = () => {
+  const {
+    incidents,
+    resources,
+    messages,
+    broadcasts,
+    currentUser,
+    setUserRole,
+    backendMode,
+    commandService,
+    refreshData
+  } = useAegis();
+
+  const [subTab, setSubTab] = useState<CommandSubTab>('queue');
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [shelters, setShelters] = useState<ShelterRecommendation[]>([]);
+  const [msgInput, setMsgInput] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+
+  // Broadcast form state
+  const [bcTitle, setBcTitle] = useState('');
+  const [bcMessage, setBcMessage] = useState('');
+  const [bcSeverity, setBcSeverity] = useState<SeverityLevel>('high');
+  const [bcCategory, setBcCategory] = useState<EmergencyCategory>('flood');
+
+  const sortedIncidents = useMemo(() => sortIncidentsByPriority(incidents), [incidents]);
+  const activeIncidents = useMemo(
+    () => sortedIncidents.filter((i) => i.rescueStatus !== 'resolved' && !i.mergedIntoIncidentId),
+    [sortedIncidents]
+  );
+
+  const selectedIncident: Incident | undefined = useMemo(
+    () =>
+      sortedIncidents.find((i) => i.id === selectedId) ??
+      activeIncidents[0] ??
+      sortedIncidents[0],
+    [sortedIncidents, activeIncidents, selectedId]
+  );
+
+  const triage = useMemo(() => {
+    if (!selectedIncident) return null;
+    return computeTriageRecommendation(selectedIncident, incidents, resources);
+  }, [selectedIncident, incidents, resources]);
+
+  const duplicates = useMemo(() => detectDuplicateIncidents(incidents), [incidents]);
+  const delayAlerts = useMemo(() => evaluateDelayAlerts(incidents), [incidents]);
+  const availableResources = useMemo(
+    () => resources.filter((r) => r.status === 'available'),
+    [resources]
+  );
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const list = await member3ShelterBridge.getRecommendedShelters({
+        lat: selectedIncident?.location.lat ?? 18.5204,
+        lng: selectedIncident?.location.lng ?? 73.8567,
+        category: selectedIncident?.category
+      });
+      if (active) setShelters(list);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [selectedIncident?.category, selectedIncident?.location.lat, selectedIncident?.location.lng]);
+
+  const canActAsResponder = hasPermission(currentUser.role, 'canAcknowledgeIncident');
+  const canPublishBroadcast = hasPermission(currentUser.role, 'canPublishBroadcasts');
+
+  const showToast = (msg: string, isErr = false) => {
+    if (isErr) {
+      setActionError(msg);
+      setActionSuccess(null);
+    } else {
+      setActionSuccess(msg);
+      setActionError(null);
+    }
+  };
+
+  const handleAcknowledge = async () => {
+    if (!selectedIncident) return;
+    try {
+      await commandService.acknowledgeIncident(selectedIncident.id, currentUser.displayName);
+      showToast(`Acknowledged ${selectedIncident.id}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Acknowledge failed', true);
+    }
+  };
+
+  const handleConfirmPriority = async (priority: PriorityLevel) => {
+    if (!selectedIncident) return;
+    try {
+      await commandService.confirmPriority(
+        selectedIncident.id,
+        priority,
+        currentUser.displayName
+      );
+      showToast(`Priority confirmed as ${priority}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Priority update failed', true);
+    }
+  };
+
+  const handleDispatch = async (resourceId: string) => {
+    if (!selectedIncident) return;
+    try {
+      const res = await commandService.dispatchResourceTransaction(
+        selectedIncident.id,
+        resourceId,
+        currentUser.displayName
+      );
+      showToast(`Dispatched ${res.resource.name} to ${res.incident.id}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Dispatch conflict', true);
+    }
+  };
+
+  const handleStatusChange = async (status: RescueStatus) => {
+    if (!selectedIncident) return;
+    try {
+      await commandService.updateRescueStatus(selectedIncident.id, status);
+      showToast(`Rescue status updated to ${status}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Status update failed', true);
+    }
+  };
+
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedIncident || !msgInput.trim()) return;
+    await commandService.sendResponderMessage(
+      selectedIncident.id,
+      currentUser.role,
+      currentUser.displayName,
+      msgInput
+    );
+    setMsgInput('');
+    showToast(`Message sent to ${selectedIncident.id}`);
+  };
+
+  const handleMergeDuplicate = async (primaryId: string, duplicateId: string) => {
+    try {
+      await commandService.mergeDuplicateIncident(primaryId, duplicateId);
+      setSelectedId(primaryId);
+      showToast(`Merged ${duplicateId} into ${primaryId}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Merge failed', true);
+    }
+  };
+
+  const handlePublishBroadcast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bcTitle.trim() || !bcMessage.trim()) return;
+    await commandService.publishBroadcast({
+      title: bcTitle.trim(),
+      message: bcMessage.trim(),
+      severity: bcSeverity,
+      targetCategories: [bcCategory],
+      createdBy: currentUser.displayName
+    });
+    setBcTitle('');
+    setBcMessage('');
+    showToast('Emergency broadcast published to all Citizen Portals');
+  };
+
+  const selectedMessages = useMemo(
+    () =>
+      selectedIncident
+        ? messages.filter((m) => m.incidentId === selectedIncident.id)
+        : [],
+    [messages, selectedIncident]
+  );
+
+  const totalOpenBeds = shelters.reduce((sum, s) => sum + s.availableBeds, 0);
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 px-3 py-4" data-testid="responder-dashboard">
+      {/* Command Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-aegis-border bg-aegis-card p-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Shield className="h-5 w-5 text-sky-400" />
+            <h2 className="text-lg font-bold text-white">AEGIS Command & Triage Center</h2>
+            <span
+              data-testid="backend-mode-badge"
+              className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-bold text-sky-200"
+            >
+              <Database className="h-3 w-3" />
+              {backendMode === 'firestore'
+                ? 'Firebase Firestore Live'
+                : 'IndexedDB + BroadcastChannel Live'}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Active Role: <strong className="text-slate-200">{currentUser.displayName}</strong> (
+            {currentUser.role})
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!canActAsResponder && (
+            <button
+              type="button"
+              onClick={() => setUserRole('commander')}
+              className="rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-500"
+            >
+              Switch to Commander Role
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              void commandService.seedDemoScenario().then(() => refreshData());
+            }}
+            data-testid="seed-demo-btn"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-aegis-border bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+            <span>Seed Demo Scenario</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+        <div className="rounded-xl border border-aegis-border bg-aegis-card p-3">
+          <span className="text-[11px] text-slate-400">Active SOS</span>
+          <p className="mt-1 text-2xl font-black text-white" data-testid="kpi-active-incidents">
+            {activeIncidents.length}
+          </p>
+        </div>
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3">
+          <span className="text-[11px] text-red-200">P1 Critical</span>
+          <p className="mt-1 text-2xl font-black text-red-300">
+            {
+              activeIncidents.filter(
+                (i) => (i.priority ?? 'P2_HIGH') === 'P1_CRITICAL'
+              ).length
+            }
+          </p>
+        </div>
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+          <span className="text-[11px] text-amber-200">Delay Alerts</span>
+          <p className="mt-1 text-2xl font-black text-amber-300" data-testid="kpi-delay-alerts">
+            {delayAlerts.length}
+          </p>
+        </div>
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+          <span className="text-[11px] text-emerald-200">Units Ready</span>
+          <p className="mt-1 text-2xl font-black text-emerald-300">
+            {availableResources.length}/{resources.length}
+          </p>
+        </div>
+        <div className="col-span-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 sm:col-span-1">
+          <span className="text-[11px] text-sky-200">Shelter Beds (M3)</span>
+          <p className="mt-1 text-2xl font-black text-sky-300">{totalOpenBeds}</p>
+        </div>
+      </div>
+
+      {/* Action feedback banners */}
+      {actionError && (
+        <div
+          role="alert"
+          data-testid="command-action-error"
+          className="rounded-xl border border-red-500/50 bg-red-500/15 px-4 py-2.5 text-xs font-semibold text-red-200"
+        >
+          {actionError}
+        </div>
+      )}
+      {actionSuccess && (
+        <div
+          data-testid="command-action-success"
+          className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-200"
+        >
+          {actionSuccess}
+        </div>
+      )}
+
+      {/* Delay Alerts & Duplicate Candidates */}
+      {(delayAlerts.length > 0 || duplicates.length > 0) && (
+        <div className="grid gap-2.5 md:grid-cols-2">
+          {delayAlerts.length > 0 && (
+            <div
+              data-testid="delay-alerts-panel"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs"
+            >
+              <p className="mb-1.5 flex items-center gap-1.5 font-bold text-amber-200">
+                <Clock className="h-4 w-4" />
+                Response Delay Alerts ({delayAlerts.length})
+              </p>
+              <ul className="space-y-1 text-amber-100">
+                {delayAlerts.slice(0, 3).map((alert) => (
+                  <li key={alert.incidentId}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(alert.incidentId)}
+                      className="font-mono font-bold underline"
+                    >
+                      {alert.incidentId}
+                    </button>
+                    : {alert.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {duplicates.length > 0 && (
+            <div
+              data-testid="duplicate-alerts-panel"
+              className="rounded-xl border border-purple-500/40 bg-purple-500/10 p-3 text-xs"
+            >
+              <p className="mb-1.5 flex items-center gap-1.5 font-bold text-purple-200">
+                <CopyCheck className="h-4 w-4" />
+                Possible Duplicate Incidents ({duplicates.length})
+              </p>
+              <div className="space-y-1.5">
+                {duplicates.slice(0, 2).map((dup) => (
+                  <div
+                    key={`${dup.primaryIncidentId}-${dup.duplicateIncidentId}`}
+                    className="flex flex-wrap items-center justify-between gap-2 text-purple-100"
+                  >
+                    <span>
+                      {dup.duplicateIncidentId} → {dup.primaryIncidentId} ({dup.reason})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleMergeDuplicate(dup.primaryIncidentId, dup.duplicateIncidentId)
+                      }
+                      data-testid={`merge-dup-${dup.duplicateIncidentId}`}
+                      className="rounded-lg bg-purple-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-purple-500"
+                    >
+                      Merge
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Command Navigation Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { id: 'queue', label: `Priority Queue (${sortedIncidents.length})`, Icon: AlertOctagon },
+            { id: 'resources', label: `Fleet Resources (${resources.length})`, Icon: Truck },
+            { id: 'broadcasts', label: `Broadcasts (${broadcasts.filter((b) => b.active).length})`, Icon: Megaphone },
+            { id: 'shelters', label: `Shelters Summary (${shelters.length})`, Icon: Building2 }
+          ] as const
+        ).map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSubTab(id)}
+            data-testid={`cmd-tab-${id}`}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+              subTab === id
+                ? 'border-sky-400 bg-sky-600/25 text-white'
+                : 'border-aegis-border bg-aegis-card text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            <Icon className="h-4 w-4" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Sub-Tab Content */}
+      {subTab === 'queue' && (
+        <div className="grid gap-4 lg:grid-cols-12">
+          {/* Priority Queue List */}
+          <div className="space-y-2.5 lg:col-span-5">
+            {sortedIncidents.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-aegis-border p-8 text-center text-xs text-slate-400">
+                No SOS incidents yet. Submit one in Citizen Portal or click Seed Demo Scenario.
+              </div>
+            ) : (
+              sortedIncidents.map((inc) => {
+                const isSelected = selectedIncident?.id === inc.id;
+                const pri = inc.priority ?? 'P2_HIGH';
+                return (
+                  <button
+                    key={inc.id}
+                    type="button"
+                    onClick={() => setSelectedId(inc.id)}
+                    data-testid={`queue-item-${inc.id}`}
+                    className={`w-full rounded-2xl border p-3.5 text-left transition-colors ${
+                      isSelected
+                        ? 'border-sky-400 bg-sky-950/35'
+                        : 'border-aegis-border bg-aegis-card hover:bg-slate-800/70'
+                    } ${inc.mergedIntoIncidentId ? 'opacity-50' : ''}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${PRIORITY_STYLES[pri]}`}
+                        >
+                          {pri}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-white">{inc.id}</span>
+                        {inc.sourceChannel === 'blackout_qr_relay' && (
+                          <Radio className="h-3.5 w-3.5 text-purple-300" />
+                        )}
+                      </div>
+                      <DeliveryStateBadge state={inc.deliveryState} compact />
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="font-semibold uppercase text-slate-200">
+                        {inc.category} • Sev {inc.severityScore}/10
+                      </span>
+                      <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                        {inc.rescueStatus.replace('_', ' ')}
+                      </span>
+                    </div>
+
+                    {inc.description && (
+                      <p className="mt-1.5 line-clamp-2 text-[11px] text-slate-400">
+                        {inc.description}
+                      </p>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Selected Incident Command & Intelligence Inspector */}
+          <div className="lg:col-span-7">
+            {selectedIncident && triage ? (
+              <div
+                data-testid="command-incident-detail"
+                className="space-y-4 rounded-2xl border border-aegis-border bg-aegis-card p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-aegis-border pb-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-mono text-base font-black text-white">
+                        {selectedIncident.id}
+                      </h3>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-xs font-bold ${PRIORITY_STYLES[triage.priority]}`}
+                      >
+                        {triage.priority}
+                        {selectedIncident.confirmedPriority ? ' (Confirmed)' : ' (Auto-Triage)'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Category: <strong className="text-slate-200">{selectedIncident.category}</strong> •{' '}
+                      {selectedIncident.isSilent ? 'SILENT SOS • ' : ''}
+                      Origin: {selectedIncident.originDeviceId}
+                    </p>
+                  </div>
+
+                  {canActAsResponder && (
+                    <button
+                      type="button"
+                      onClick={() => void handleAcknowledge()}
+                      data-testid="acknowledge-incident-btn"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>
+                        {selectedIncident.acknowledgedAt ? 'Acknowledged' : 'Acknowledge SOS'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Rule-Based Auto-Triage Breakdown */}
+                <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs">
+                  <div className="flex items-center justify-between font-bold text-sky-200">
+                    <span>Rule-Based Auto-Triage Engine</span>
+                    <span>
+                      Score {triage.autoSeverityScore}/10 • Confidence{' '}
+                      {Math.round(triage.confidence * 100)}%
+                    </span>
+                  </div>
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-sky-100">
+                    {triage.reasons.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                  {selectedIncident.lifeguardTriage && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {selectedIncident.lifeguardTriage.indicators.map((ind) => (
+                        <span
+                          key={ind}
+                          className="rounded bg-red-950/90 px-2 py-0.5 font-mono text-[10px] text-red-200"
+                        >
+                          {ind}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Confirm / Override Priority */}
+                {canActAsResponder && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-300">Confirm Priority:</span>
+                    {PRIORITIES.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => void handleConfirmPriority(p)}
+                        data-testid={`confirm-priority-${p}`}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                          (selectedIncident.priority ?? triage.priority) === p
+                            ? PRIORITY_STYLES[p]
+                            : 'border-aegis-border bg-slate-900 text-slate-300'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Intelligent Resource Recommendations & Transactional Dispatch */}
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Recommended Resources (Transactional Assignment)
+                  </h4>
+                  {triage.recommendedResources.length === 0 ? (
+                    <p className="text-xs text-amber-300">
+                      All matching units currently dispatched. Release a unit from Fleet tab when
+                      cleared.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {triage.recommendedResources.map((rec) => (
+                        <div
+                          key={rec.resourceId}
+                          data-testid={`recommended-unit-${rec.resourceId}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-aegis-border bg-slate-950/70 p-3 text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-white">
+                              {rec.resourceName}{' '}
+                              <span className="font-mono text-[11px] text-emerald-300">
+                                (Match {rec.score})
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-slate-400">{rec.reasons.join(' • ')}</p>
+                          </div>
+                          {canActAsResponder && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDispatch(rec.resourceId)}
+                              data-testid={`dispatch-btn-${rec.resourceId}`}
+                              className="rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-500"
+                            >
+                              Dispatch Unit
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Rescue Status Controls */}
+                {canActAsResponder && (
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-semibold text-slate-300">
+                      Update Rescue Status:
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {RESCUE_STATUSES.map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => void handleStatusChange(st)}
+                          data-testid={`status-btn-${st}`}
+                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold uppercase ${
+                            selectedIncident.rescueStatus === st
+                              ? 'border-emerald-400 bg-emerald-600/25 text-emerald-200'
+                              : 'border-aegis-border bg-slate-900 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {st.replace('_', ' ')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Responder Communication Thread */}
+                <div className="space-y-2 border-t border-aegis-border pt-3">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Real-Time Citizen ↔ Responder Comms
+                  </h4>
+                  <div className="max-h-36 space-y-1.5 overflow-y-auto">
+                    {selectedMessages.length === 0 ? (
+                      <p className="text-xs text-slate-500">No messages on this incident yet.</p>
+                    ) : (
+                      selectedMessages.map((m) => (
+                        <div
+                          key={m.id}
+                          className="rounded-lg border border-aegis-border bg-slate-950 px-3 py-2 text-xs"
+                        >
+                          <span className="font-bold text-sky-300">{m.senderName}: </span>
+                          <span className="text-slate-100">{m.body}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <form onSubmit={(e) => void handleSendMessage(e)} className="flex gap-2">
+                    <input
+                      type="text"
+                      value={msgInput}
+                      onChange={(e) => setMsgInput(e.target.value)}
+                      placeholder="Send live status update or safety instruction to citizen..."
+                      data-testid="responder-message-input"
+                      className="flex-1 rounded-xl border border-aegis-border bg-slate-950 px-3 py-2 text-xs text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!msgInput.trim()}
+                      data-testid="responder-send-msg-btn"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-50"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>Send</span>
+                    </button>
+                  </form>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-aegis-border p-8 text-center text-xs text-slate-400">
+                Select an incident from the Priority Queue to inspect triage and dispatch units.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'resources' && (
+        <div className="grid gap-3 md:grid-cols-2">
+          {resources.map((unit) => (
+            <div
+              key={unit.id}
+              data-testid={`resource-card-${unit.id}`}
+              className="rounded-2xl border border-aegis-border bg-aegis-card p-4 text-xs"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white">{unit.name}</h3>
+                  <p className="font-mono text-[11px] text-slate-400">
+                    {unit.id} • {unit.type.toUpperCase()} • <Users className="inline h-3 w-3" />{' '}
+                    {unit.crewSize}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                    unit.status === 'available'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-amber-500/20 text-amber-200'
+                  }`}
+                >
+                  {unit.status}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {unit.capabilities.map((cap) => (
+                  <span
+                    key={cap}
+                    className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-300"
+                  >
+                    {cap}
+                  </span>
+                ))}
+              </div>
+              {unit.assignedIncidentId && (
+                <div className="mt-3 flex items-center justify-between rounded-lg bg-slate-950 px-3 py-2">
+                  <span className="text-amber-200">
+                    Assigned to <strong>{unit.assignedIncidentId}</strong>
+                  </span>
+                  {canActAsResponder && (
+                    <button
+                      type="button"
+                      onClick={() => void commandService.releaseResource(unit.id)}
+                      className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-800"
+                    >
+                      Release Unit
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {subTab === 'broadcasts' && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <form
+            onSubmit={(e) => void handlePublishBroadcast(e)}
+            className="space-y-3 rounded-2xl border border-aegis-border bg-aegis-card p-4 text-xs"
+          >
+            <h3 className="flex items-center gap-2 text-sm font-bold text-white">
+              <Megaphone className="h-4 w-4 text-amber-400" />
+              <span>Publish Emergency Broadcast</span>
+            </h3>
+            {!canPublishBroadcast && (
+              <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200">
+                Commander role required to publish emergency broadcasts.
+              </p>
+            )}
+            <input
+              type="text"
+              value={bcTitle}
+              onChange={(e) => setBcTitle(e.target.value)}
+              placeholder="Broadcast headline (e.g. Flash Flood Evacuation)"
+              data-testid="broadcast-title-input"
+              className="w-full rounded-xl border border-aegis-border bg-slate-950 px-3 py-2 text-white"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={bcSeverity}
+                onChange={(e) => setBcSeverity(e.target.value as SeverityLevel)}
+                className="rounded-xl border border-aegis-border bg-slate-950 px-3 py-2 text-white"
+              >
+                <option value="critical">CRITICAL</option>
+                <option value="high">HIGH</option>
+                <option value="moderate">MODERATE</option>
+              </select>
+              <select
+                value={bcCategory}
+                onChange={(e) => setBcCategory(e.target.value as EmergencyCategory)}
+                className="rounded-xl border border-aegis-border bg-slate-950 px-3 py-2 text-white"
+              >
+                <option value="flood">Flood</option>
+                <option value="earthquake">Earthquake</option>
+                <option value="fire">Fire</option>
+                <option value="medical">Medical</option>
+                <option value="trapped">Trapped</option>
+              </select>
+            </div>
+            <textarea
+              rows={3}
+              value={bcMessage}
+              onChange={(e) => setBcMessage(e.target.value)}
+              placeholder="Actionable citizen instructions..."
+              data-testid="broadcast-message-input"
+              className="w-full rounded-xl border border-aegis-border bg-slate-950 p-3 text-white"
+            />
+            <button
+              type="submit"
+              disabled={!canPublishBroadcast || !bcTitle.trim() || !bcMessage.trim()}
+              data-testid="publish-broadcast-btn"
+              className="w-full rounded-xl bg-amber-600 py-2.5 font-bold text-white hover:bg-amber-500 disabled:opacity-50"
+            >
+              Publish Live Broadcast
+            </button>
+          </form>
+
+          <div className="space-y-2.5">
+            {broadcasts.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-aegis-border p-6 text-center text-xs text-slate-400">
+                No emergency broadcasts published yet.
+              </div>
+            ) : (
+              broadcasts.map((bc) => (
+                <div
+                  key={bc.id}
+                  className="rounded-2xl border border-amber-500/40 bg-aegis-card p-4 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-amber-300">[{bc.severity.toUpperCase()}]</span>{' '}
+                      <strong className="text-white">{bc.title}</strong>
+                    </div>
+                    {bc.active && canPublishBroadcast && (
+                      <button
+                        type="button"
+                        onClick={() => void commandService.deactivateBroadcast(bc.id)}
+                        className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300"
+                      >
+                        End Alert
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-slate-200">{bc.message}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'shelters' && (
+        <div className="grid gap-3 md:grid-cols-3">
+          {shelters.map((sh) => (
+            <div
+              key={sh.id}
+              className="rounded-2xl border border-aegis-border bg-aegis-card p-4 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-white">{sh.name}</h3>
+                <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                  {sh.availableBeds}/{sh.totalCapacity} beds
+                </span>
+              </div>
+              <p className="mt-1 text-slate-400">{sh.address}</p>
+              <p className="mt-2 flex items-center gap-1 text-sky-300">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                Hazards: {sh.hazardSuitability.join(', ')}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

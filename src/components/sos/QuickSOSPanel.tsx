@@ -40,7 +40,7 @@ interface Props {
 }
 
 export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
-  const { t, lowPowerMode, activeIncident, refreshData } = useAegis();
+  const { t, lowPowerMode, incidents, activeIncident, refreshData } = useAegis();
 
   const [category, setCategory] = useState<EmergencyCategory>('medical');
   const [isSilent, setIsSilent] = useState(false);
@@ -55,7 +55,10 @@ export const QuickSOSPanel: React.FC<Props> = ({ onNavigateTab }) => {
   const [copiedSms, setCopiedSms] = useState(false);
   const [detailsSavedMessage, setDetailsSavedMessage] = useState<string | null>(null);
 
-  const displayIncident = lastCreated ?? activeIncident;
+  const displayIncident =
+    (lastCreated ? incidents.find((i) => i.id === lastCreated.id) : undefined) ??
+    lastCreated ??
+    activeIncident;
 
   const handleOneTouchSOS = async () => {
     if (submitting) return;

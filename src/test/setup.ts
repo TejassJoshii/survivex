@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { beforeEach, vi } from 'vitest';
+import { clearCommandStoreForTests } from '../member2/localSharedDb';
 import { idbStore } from '../services/idbStore';
 import {
   registerMember2Service,
@@ -22,6 +23,7 @@ beforeEach(async () => {
   registerMember2Transport(null);
   registerMember3Service(null);
   await idbStore.clearAllForTests();
+  await clearCommandStoreForTests();
 
   Object.defineProperty(window.navigator, 'vibrate', {
     configurable: true,
