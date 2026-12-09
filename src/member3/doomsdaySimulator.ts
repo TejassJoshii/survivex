@@ -230,6 +230,20 @@ export async function triggerDoomsdayEvent(params: {
       };
     }
 
+    case 'resource_shortage': {
+      const sim = await commandService.simulateResourceShortageScenario();
+      return {
+        event,
+        label: 'Resource Shortage (Phase 2)',
+        affectedModules: [
+          'S.H.I.E.L.D. Command Centre',
+          'Member 2 Emergency Reallocation',
+          'Member 1 Rescue Tracker'
+        ],
+        details: `Assigned medical/USAR units to ${sim.lowerPriorityIncidents.length} lower-priority incidents, then triggered critical ${sim.criticalIncident.id} with 0 free matching units.`
+      };
+    }
+
     case 'network_blackout': {
       setSimulatedBlackout(true);
       await submitSimIncident({

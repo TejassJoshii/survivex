@@ -132,6 +132,18 @@ const IncidentCard: React.FC<{ incident: Incident; lowPowerMode: boolean }> = ({
         </div>
       )}
 
+      {/* Reallocation Warning when unit moved to higher-priority incident */}
+      {!incident.assignedUnit && incident.wasDeallocatedFromUnit && (
+        <div
+          role="alert"
+          data-testid={`tracker-reallocated-warning-${incident.id}`}
+          className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-200"
+        >
+          <strong>Unit Reassigned:</strong> {incident.wasDeallocatedFromUnit} was reallocated to a
+          critical higher-priority incident. Awaiting replacement dispatch.
+        </div>
+      )}
+
       {/* Integrated LifeGuard AI Severity Block */}
       {incident.lifeguardTriage && (
         <div

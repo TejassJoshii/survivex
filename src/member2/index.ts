@@ -1,6 +1,7 @@
 export { getFirestoreInstance, isFirebaseConfigured } from './firebaseConfig';
 export { createFirestoreCommandAdapter } from './firestoreAdapter';
 export {
+  computeCommandCentreTelemetry,
   computeTriageRecommendation,
   detectDuplicateIncidents,
   evaluateDelayAlerts,

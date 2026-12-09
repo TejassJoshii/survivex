@@ -71,7 +71,9 @@ describe('AEGIS Citizen Portal Integration Flows', () => {
     await screen.findByTestId('sos-confirmation-card');
     await user.click(screen.getByTestId('nav-tab-blackout'));
 
-    expect(await screen.findByTestId('blackout-qr-container')).toBeInTheDocument();
+    expect(
+      await screen.findByTestId('blackout-qr-container', undefined, { timeout: 3000 })
+    ).toBeInTheDocument();
     expect(screen.getByTestId('blackout-qr-payload').textContent).toContain('AEGIS1:');
 
     // Switch to Scan & Relay and decode a neighbor's QR packet

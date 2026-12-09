@@ -632,6 +632,99 @@ export const localSharedDb: CommandDataService = {
     });
   },
 
+  async reallocateResourceTransaction(
+    targetIncidentId: string,
+    resourceId: string,
+    actorName: string
+  ): Promise<{
+    targetIncident: Incident;
+    previousIncident?: Incident;
+    resource: ResourceUnit;
+  }> {
+    return withTransactionLock(async () => {
+      await ensureResourcesInitialized();
+      const [target, resource] = await Promise.all([
+        idbStore.getIncident(targetIncidentId),
+        getCmdRecord<ResourceUnit>(STORES.RESOURCES, resourceId)
+      ]);
+
+      if (!target) throw new Error(`Target incident ${targetIncidentId} not found`);
+      if (!resource) throw new Error(`Resource ${resourceId} not found`);
+      if (resource.status === 'maintenance') {
+        throw new Error(`Resource ${resource.name} is in maintenance and cannot be reallocated`);
+      }
+      if (resource.assignedIncidentId === target.id) {
+        throw new Error(`Resource ${resource.name} is already assigned to ${target.id}`);
+      }
+
+      const now = new Date().toISOString();
+      let updatedPrevious: Incident | undefined;
+
+      if (resource.assignedIncidentId) {
+        const prev = await idbStore.getIncident(resource.assignedIncidentId);
+        if (prev) {
+          updatedPrevious = {
+            ...prev,
+            rescueStatus: 'pending_dispatch',
+            assignedUnit: undefined,
+            assignedUnitId: undefined,
+            responderEtaMinutes: undefined,
+            wasDeallocatedFromUnit: resource.name,
+            reallocationNote: `Unit ${resource.name} reallocated to higher-priority ${target.id}`,
+            responderNotes: `⚠ Unit ${resource.name} reallocated to ${target.id} — awaiting replacement unit`,
+            version: (prev.version ?? 1) + 1,
+            updatedAt: now
+          };
+          await idbStore.saveIncident(updatedPrevious);
+        }
+      }
+
+      const distanceKm =
+        target.location.lat !== null && target.location.lng !== null
+          ? haversineDistanceKm(target.location.lat, target.location.lng, resource.lat, resource.lng)
+          : 2.5;
+      const etaMinutes = Math.max(2, Math.round(distanceKm * 2.5 + 2));
+
+      const updatedResource: ResourceUnit = {
+        ...resource,
+        status: 'dispatched',
+        assignedIncidentId: target.id,
+        etaMinutes,
+        version: resource.version + 1,
+        updatedAt: now
+      };
+
+      const updatedTarget: Incident = {
+        ...target,
+        deliveryState: 'acknowledged_by_responder',
+        rescueStatus: 'dispatched',
+        assignedUnit: resource.name,
+        assignedUnitId: resource.id,
+        responderEtaMinutes: etaMinutes,
+        wasDeallocatedFromUnit: undefined,
+        reallocationNote: updatedPrevious
+          ? `Reallocated from ${updatedPrevious.id} by ${actorName}`
+          : `Assigned by ${actorName}`,
+        acknowledgedBy: target.acknowledgedBy ?? actorName,
+        acknowledgedAt: target.acknowledgedAt ?? now,
+        responderNotes: `Reallocated ${resource.name} (ETA ${etaMinutes} min)`,
+        version: (target.version ?? 1) + 1,
+        updatedAt: now
+      };
+
+      await putCmdRecord(STORES.RESOURCES, updatedResource);
+      await idbStore.saveIncident(updatedTarget);
+      await emitResources();
+      await emitIncidents();
+
+      return {
+        targetIncident: updatedTarget,
+        previousIncident: updatedPrevious,
+        resource: updatedResource
+      };
+    });
+  },
+
   async releaseResource(resourceId: string): Promise<ResourceUnit> {
     return withTransactionLock(async () => {
       const resource = await getCmdRecord<ResourceUnit>(STORES.RESOURCES, resourceId);
@@ -805,6 +898,140 @@ export const localSharedDb: CommandDataService = {
     await emitResources();
     await emitBroadcasts();
     postCrossTab('all');
+  },
+
+  async simulateResourceShortageScenario(): Promise<{
+    criticalIncident: Incident;
+    lowerPriorityIncidents: Incident[];
+  }> {
+    await ensureResourcesInitialized();
+    const now = new Date().toISOString();
+
+    const low1: Incident = {
+      id: generateId('INC-LOW'),
+      createdAt: now,
+      updatedAt: now,
+      category: 'medical',
+      severity: 'low',
+      severityScore: 3,
+      priority: 'P4_LOW',
+      confirmedPriority: true,
+      isSilent: false,
+      description: '[SIMULATED] Minor sprain & dehydration check at Kothrud bus bay',
+      location: { lat: 18.508, lng: 73.81, accuracyMeters: 15, capturedAt: now, source: 'manual' },
+      deliveryState: 'delivered_to_server',
+      rescueStatus: 'pending_dispatch',
+      sourceChannel: 'citizen_portal',
+      originDeviceId: 'SIM-LOW-1',
+      syncAttempts: 1,
+      version: 1
+    };
+
+    const low2: Incident = {
+      id: generateId('INC-MOD'),
+      createdAt: now,
+      updatedAt: now,
+      category: 'medical',
+      severity: 'moderate',
+      severityScore: 4,
+      priority: 'P3_MODERATE',
+      confirmedPriority: true,
+      isSilent: false,
+      description: '[SIMULATED] Moderate heat exhaustion standby at Shivaji Nagar',
+      location: { lat: 18.53, lng: 73.848, accuracyMeters: 15, capturedAt: now, source: 'manual' },
+      deliveryState: 'delivered_to_server',
+      rescueStatus: 'pending_dispatch',
+      sourceChannel: 'citizen_portal',
+      originDeviceId: 'SIM-MOD-2',
+      syncAttempts: 1,
+      version: 1
+    };
+
+    const low3: Incident = {
+      id: generateId('INC-MOD'),
+      createdAt: now,
+      updatedAt: now,
+      category: 'trapped',
+      severity: 'moderate',
+      severityScore: 5,
+      priority: 'P3_MODERATE',
+      confirmedPriority: true,
+      isSilent: false,
+      description: '[SIMULATED] Stuck elevator at commercial plaza (no injuries)',
+      location: { lat: 18.524, lng: 73.842, accuracyMeters: 15, capturedAt: now, source: 'manual' },
+      deliveryState: 'delivered_to_server',
+      rescueStatus: 'pending_dispatch',
+      sourceChannel: 'citizen_portal',
+      originDeviceId: 'SIM-MOD-3',
+      syncAttempts: 1,
+      version: 1
+    };
+
+    await this.submitIncident(low1);
+    await this.submitIncident(low2);
+    await this.submitIncident(low3);
+
+    // Assign all medical/USAR units to these lower-priority incidents if free
+    const allUnits = await this.listResources();
+    const pairs: [string, string][] = [
+      [low1.id, 'UNIT-AMB-04'],
+      [low2.id, 'UNIT-MED-05'],
+      [low3.id, 'UNIT-USAR-01']
+    ];
+    for (const [incId, unitId] of pairs) {
+      const unit = allUnits.find((u) => u.id === unitId);
+      if (unit && unit.status === 'available') {
+        await this.dispatchResourceTransaction(incId, unitId, 'Shortage Simulator');
+      }
+    }
+
+    // Now a critical P1 incident arrives when all relevant units are already assigned
+    const critical = await this.submitIncident({
+      id: generateId('INC-CRIT'),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      category: 'medical',
+      severity: 'critical',
+      severityScore: 10,
+      priority: 'P1_CRITICAL',
+      isSilent: false,
+      peopleCount: 2,
+      injuredCount: 2,
+      description: '[SIMULATED] Critical cardiac arrest & arterial bleeding — NO FREE MEDICAL UNITS',
+      location: { lat: 18.521, lng: 73.855, accuracyMeters: 10, capturedAt: now, source: 'manual' },
+      deliveryState: 'delivered_to_server',
+      rescueStatus: 'pending_dispatch',
+      lifeguardTriage: {
+        assessmentId: generateId('LG-SIM'),
+        scenarioId: 'severe_bleeding',
+        scenarioTitle: 'Severe Bleeding & Cardiac Emergency',
+        language: 'en',
+        severityScore: 10,
+        severityLevel: 'critical',
+        indicators: ['arterial_bleeding', 'suspected_cardiac_event'],
+        yesNoAnswers: { spurting_blood: true },
+        recommendedEquipment: ['tourniquet_and_hemostatic_gauze', 'ecg_cardiac_ambulance'],
+        guidanceStepsCount: 3,
+        assessedAt: now
+      },
+      sourceChannel: 'citizen_portal',
+      originDeviceId: 'SIM-CRIT-9',
+      syncAttempts: 1,
+      version: 1
+    });
+
+    const refreshedLow = (
+      await Promise.all([
+        this.getIncidentById(low1.id),
+        this.getIncidentById(low2.id),
+        this.getIncidentById(low3.id)
+      ])
+    ).filter((x): x is Incident => Boolean(x));
+
+    return {
+      criticalIncident: critical,
+      lowerPriorityIncidents: refreshedLow
+    };
   }
 };
 

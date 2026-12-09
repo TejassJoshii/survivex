@@ -101,6 +101,8 @@ export interface Incident {
   assignedUnitId?: string;
   responderEtaMinutes?: number;
   responderNotes?: string;
+  wasDeallocatedFromUnit?: string;
+  reallocationNote?: string;
   acknowledgedAt?: string;
   acknowledgedBy?: string;
   mergedIntoIncidentId?: string;
@@ -248,6 +250,19 @@ export interface IncidentDataService {
   subscribeToIncidents(listener: IncidentUpdateListener): () => void;
 }
 
+export type GlobalThreatLevel = 'Normal' | 'Elevated' | 'Critical';
+
+export interface CommandCentreTelemetry {
+  threatLevel: GlobalThreatLevel;
+  threatReason: string;
+  activeCriticalCount: number;
+  availableResourcesCount: number;
+  deployedResourcesCount: number;
+  unavailableResourcesCount: number;
+  shortageWarnings: string[];
+  unassignedWarningIncidents: Incident[];
+}
+
 /**
  * Member 2 Full Command, Dispatch, Intelligence, & Realtime Communication Contract.
  */
@@ -265,6 +280,15 @@ export interface CommandDataService extends IncidentDataService {
     resourceId: string,
     actorName: string
   ): Promise<{ incident: Incident; resource: ResourceUnit }>;
+  reallocateResourceTransaction(
+    targetIncidentId: string,
+    resourceId: string,
+    actorName: string
+  ): Promise<{
+    targetIncident: Incident;
+    previousIncident?: Incident;
+    resource: ResourceUnit;
+  }>;
   releaseResource(resourceId: string): Promise<ResourceUnit>;
   setResourceStatus(resourceId: string, status: ResourceStatus): Promise<ResourceUnit>;
   updateRescueStatus(
@@ -284,6 +308,10 @@ export interface CommandDataService extends IncidentDataService {
   ): Promise<EmergencyBroadcast>;
   deactivateBroadcast(broadcastId: string): Promise<void>;
   seedDemoScenario(): Promise<void>;
+  simulateResourceShortageScenario(): Promise<{
+    criticalIncident: Incident;
+    lowerPriorityIncidents: Incident[];
+  }>;
 }
 
 /**
@@ -399,6 +427,7 @@ export type DoomsdayEventType =
   | 'road_blockage'
   | 'shelter_overload'
   | 'resource_failure'
+  | 'resource_shortage'
   | 'network_blackout';
 
 export interface ShelterQuery {

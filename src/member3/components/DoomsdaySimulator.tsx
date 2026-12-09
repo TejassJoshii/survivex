@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Activity,
   AlertOctagon,
+  ArrowRightLeft,
   Building2,
   Flame,
   RefreshCcw,
@@ -70,6 +71,13 @@ const SCENARIOS: {
     desc: 'Ambulance offline + fuel below threshold',
     Icon: Wrench,
     tone: 'border-yellow-500/50 bg-yellow-500/10 text-yellow-200 hover:bg-yellow-500/20'
+  },
+  {
+    id: 'resource_shortage',
+    label: 'Resource Shortage',
+    desc: 'Critical SOS arrives with 0 free units',
+    Icon: ArrowRightLeft,
+    tone: 'border-red-500/50 bg-red-500/15 text-red-200 hover:bg-red-500/25'
   },
   {
     id: 'network_blackout',

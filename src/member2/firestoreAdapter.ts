@@ -357,6 +357,90 @@ export function createFirestoreCommandAdapter(db: Firestore): CommandDataService
       });
     },
 
+    async reallocateResourceTransaction(
+      targetIncidentId: string,
+      resourceId: string,
+      actorName: string
+    ): Promise<{
+      targetIncident: Incident;
+      previousIncident?: Incident;
+      resource: ResourceUnit;
+    }> {
+      return runTransaction(db, async (tx) => {
+        const targetRef = doc(db, COLLECTIONS.INCIDENTS, targetIncidentId);
+        const resRef = doc(db, COLLECTIONS.RESOURCES, resourceId);
+        const [targetSnap, resSnap] = await Promise.all([tx.get(targetRef), tx.get(resRef)]);
+
+        if (!targetSnap.exists()) throw new Error(`Incident ${targetIncidentId} not found`);
+        if (!resSnap.exists()) throw new Error(`Resource ${resourceId} not found`);
+
+        const target = targetSnap.data() as Incident;
+        const resource = resSnap.data() as ResourceUnit;
+        if (resource.status === 'maintenance') {
+          throw new Error(`Resource ${resource.name} is in maintenance`);
+        }
+        if (resource.assignedIncidentId === target.id) {
+          throw new Error(`Resource ${resource.name} is already assigned to ${target.id}`);
+        }
+
+        const now = new Date().toISOString();
+        let previousIncident: Incident | undefined;
+
+        if (resource.assignedIncidentId) {
+          const prevRef = doc(db, COLLECTIONS.INCIDENTS, resource.assignedIncidentId);
+          const prevSnap = await tx.get(prevRef);
+          if (prevSnap.exists()) {
+            const prev = prevSnap.data() as Incident;
+            previousIncident = {
+              ...prev,
+              rescueStatus: 'pending_dispatch',
+              assignedUnit: undefined,
+              assignedUnitId: undefined,
+              responderEtaMinutes: undefined,
+              wasDeallocatedFromUnit: resource.name,
+              reallocationNote: `Reallocated to ${target.id}`,
+              version: (prev.version ?? 1) + 1,
+              updatedAt: now
+            };
+            tx.set(prevRef, previousIncident);
+          }
+        }
+
+        const distanceKm =
+          target.location.lat !== null && target.location.lng !== null
+            ? haversineDistanceKm(target.location.lat, target.location.lng, resource.lat, resource.lng)
+            : 2.5;
+        const etaMinutes = Math.max(2, Math.round(distanceKm * 2.5 + 2));
+
+        const updatedResource: ResourceUnit = {
+          ...resource,
+          status: 'dispatched',
+          assignedIncidentId: target.id,
+          etaMinutes,
+          version: resource.version + 1,
+          updatedAt: now
+        };
+        const updatedTarget: Incident = {
+          ...target,
+          deliveryState: 'acknowledged_by_responder',
+          rescueStatus: 'dispatched',
+          assignedUnit: resource.name,
+          assignedUnitId: resource.id,
+          responderEtaMinutes: etaMinutes,
+          wasDeallocatedFromUnit: undefined,
+          reallocationNote: previousIncident ? `Reallocated from ${previousIncident.id}` : undefined,
+          acknowledgedBy: target.acknowledgedBy ?? actorName,
+          acknowledgedAt: target.acknowledgedAt ?? now,
+          version: (target.version ?? 1) + 1,
+          updatedAt: now
+        };
+
+        tx.set(resRef, updatedResource);
+        tx.set(targetRef, updatedTarget);
+        return { targetIncident: updatedTarget, previousIncident, resource: updatedResource };
+      });
+    },
+
     async releaseResource(resourceId: string): Promise<ResourceUnit> {
       const ref = doc(db, COLLECTIONS.RESOURCES, resourceId);
       const snap = await getDoc(ref);
@@ -480,6 +564,48 @@ export function createFirestoreCommandAdapter(db: Firestore): CommandDataService
       for (const bc of SEED_BROADCASTS) {
         await setDoc(doc(db, COLLECTIONS.BROADCASTS, bc.id), bc, { merge: true });
       }
+    },
+
+    async simulateResourceShortageScenario(): Promise<{
+      criticalIncident: Incident;
+      lowerPriorityIncidents: Incident[];
+    }> {
+      const now = new Date().toISOString();
+      const low = await this.submitIncident({
+        id: generateId('INC-LOW'),
+        createdAt: now,
+        updatedAt: now,
+        category: 'medical',
+        severity: 'low',
+        severityScore: 3,
+        priority: 'P4_LOW',
+        isSilent: false,
+        description: '[SIMULATED] Minor medical standby',
+        location: { lat: 18.508, lng: 73.81, accuracyMeters: 15, capturedAt: now, source: 'manual' },
+        deliveryState: 'delivered_to_server',
+        rescueStatus: 'pending_dispatch',
+        sourceChannel: 'citizen_portal',
+        originDeviceId: 'SIM-LOW-1',
+        syncAttempts: 1
+      });
+      const critical = await this.submitIncident({
+        id: generateId('INC-CRIT'),
+        createdAt: now,
+        updatedAt: now,
+        category: 'medical',
+        severity: 'critical',
+        severityScore: 10,
+        priority: 'P1_CRITICAL',
+        isSilent: false,
+        description: '[SIMULATED] Critical cardiac arrest — shortage scenario',
+        location: { lat: 18.521, lng: 73.855, accuracyMeters: 10, capturedAt: now, source: 'manual' },
+        deliveryState: 'delivered_to_server',
+        rescueStatus: 'pending_dispatch',
+        sourceChannel: 'citizen_portal',
+        originDeviceId: 'SIM-CRIT-9',
+        syncAttempts: 1
+      });
+      return { criticalIncident: critical, lowerPriorityIncidents: [low] };
     }
   };
 }

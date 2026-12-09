@@ -1,7 +1,9 @@
 import { haversineDistanceKm } from '../services/member3Bridge';
 import type {
+  CommandCentreTelemetry,
   DelayAlert,
   DuplicateCandidate,
+  GlobalThreatLevel,
   Incident,
   PriorityLevel,
   ResourceRecommendation,
@@ -284,5 +286,103 @@ export function computeTriageRecommendation(
     reasons: inferred.reasons,
     recommendedResources: recommendResourcesForIncident(incident, resources),
     duplicateOfId: dupMatch?.primaryIncidentId
+  };
+}
+
+/**
+ * S.H.I.E.L.D. Emergency Command Centre global threat level & shortage telemetry.
+ * Predefined deterministic rules:
+ *  - Critical: >= 2 active P1 critical incidents, OR 0 available resources overall,
+ *              OR >= 1 active critical incident with active category/reallocation shortage.
+ *  - Elevated: 1 active P1 critical incident, OR any shortage warning, OR >= 50% fleet deployed.
+ *  - Normal:   All other baseline conditions.
+ */
+export function computeCommandCentreTelemetry(
+  incidents: Incident[],
+  resources: ResourceUnit[]
+): CommandCentreTelemetry {
+  const activeIncidents = incidents.filter(
+    (inc) => inc.rescueStatus !== 'resolved' && !inc.mergedIntoIncidentId
+  );
+
+  const activeCriticalIncidents = activeIncidents.filter((inc) => {
+    const p = inc.priority ?? inferPriority(inc).priority;
+    return p === 'P1_CRITICAL';
+  });
+
+  const available = resources.filter((r) => r.status === 'available');
+  const deployed = resources.filter(
+    (r) => r.status === 'dispatched' || r.status === 'on_scene'
+  );
+  const unavailable = resources.filter((r) => r.status !== 'available');
+
+  const shortageWarnings: string[] = [];
+
+  // 1. Total fleet exhaustion
+  if (resources.length > 0 && available.length === 0) {
+    shortageWarnings.push(
+      'All response units are currently deployed or in maintenance (0 available).'
+    );
+  }
+
+  // 2. Category-specific shortage for unassigned active critical/high incidents
+  for (const inc of activeIncidents) {
+    if (inc.assignedUnitId) continue;
+    const p = inc.priority ?? inferPriority(inc).priority;
+    const matchingAvailable = available.filter((r) =>
+      r.supportedCategories.includes(inc.category)
+    );
+    if ((p === 'P1_CRITICAL' || p === 'P2_HIGH') && matchingAvailable.length === 0) {
+      shortageWarnings.push(
+        `Shortage for ${inc.id} (${inc.category.toUpperCase()}): no free matching units — reallocate from a lower-priority incident.`
+      );
+    }
+  }
+
+  // 3. Incidents left without a resource after reallocation
+  const unassignedWarningIncidents = activeIncidents.filter(
+    (inc) => !inc.assignedUnitId && Boolean(inc.wasDeallocatedFromUnit)
+  );
+  for (const inc of unassignedWarningIncidents) {
+    shortageWarnings.push(
+      `${inc.id} left without a resource (${inc.wasDeallocatedFromUnit} reallocated).`
+    );
+  }
+
+  const activeCriticalCount = activeCriticalIncidents.length;
+  let threatLevel: GlobalThreatLevel = 'Normal';
+  let threatReason = 'Baseline monitoring — sufficient units available.';
+
+  if (
+    activeCriticalCount >= 2 ||
+    (resources.length > 0 && available.length === 0) ||
+    (activeCriticalCount >= 1 && shortageWarnings.length > 0)
+  ) {
+    threatLevel = 'Critical';
+    threatReason =
+      available.length === 0
+        ? `0/${resources.length} units free • ${activeCriticalCount} critical incident(s)`
+        : `${activeCriticalCount} active critical incident(s) with active resource shortage`;
+  } else if (
+    activeCriticalCount === 1 ||
+    shortageWarnings.length > 0 ||
+    (resources.length > 0 && deployed.length >= Math.ceil(resources.length * 0.5))
+  ) {
+    threatLevel = 'Elevated';
+    threatReason =
+      activeCriticalCount === 1
+        ? `1 active P1 critical incident • ${deployed.length}/${resources.length} units deployed`
+        : `${deployed.length}/${resources.length} units deployed or active warning`;
+  }
+
+  return {
+    threatLevel,
+    threatReason,
+    activeCriticalCount,
+    availableResourcesCount: available.length,
+    deployedResourcesCount: deployed.length,
+    unavailableResourcesCount: unavailable.length,
+    shortageWarnings,
+    unassignedWarningIncidents
   };
 }

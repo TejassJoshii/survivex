@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { UI_TRANSLATIONS, type UiStrings } from '../i18n/translations';
 import { getSharedBackendMode, getSharedDatabaseService, type SharedBackendMode } from '../member2';
 import { shelterGridService } from '../member3';
@@ -85,6 +85,7 @@ export const AegisProvider: React.FC<{
   const commandService = useMemo(() => getSharedDatabaseService(), []);
   const gridService = useMemo(() => shelterGridService, []);
   const backendMode = useMemo(() => getSharedBackendMode(), []);
+  const incidentsEpochRef = useRef(0);
 
   const isOnline = browserOnline && !simulatedBlackout;
 
@@ -95,6 +96,7 @@ export const AegisProvider: React.FC<{
 
   const refreshData = useCallback(async () => {
     const svc = getMember2Service();
+    const startEpoch = incidentsEpochRef.current;
     const [incList, queueList, resList, msgList, bcList, shlList, hazList, graph] =
       await Promise.all([
         svc.listIncidents(),
@@ -106,8 +108,10 @@ export const AegisProvider: React.FC<{
         gridService.listHazards(),
         gridService.getRoadGraph()
       ]);
-    setIncidents(incList);
-    setSyncQueue(queueList);
+    if (incidentsEpochRef.current === startEpoch) {
+      setIncidents(incList);
+      setSyncQueue(queueList);
+    }
     setResources(resList);
     setMessages(msgList);
     setBroadcasts(bcList);
@@ -144,6 +148,7 @@ export const AegisProvider: React.FC<{
 
     const svc = getMember2Service();
     const unsubIncidents = svc.subscribeToIncidents((updated) => {
+      incidentsEpochRef.current += 1;
       setIncidents(updated);
       void svc.getSyncQueue().then(setSyncQueue);
     });

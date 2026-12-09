@@ -2,14 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
+  ArrowRightLeft,
   Building2,
   CheckCircle2,
   Clock,
   CopyCheck,
   Database,
+  Filter,
   Megaphone,
   Radio,
   Send,
+  ShieldAlert,
   Sparkles,
   Truck,
   Users
@@ -27,6 +30,7 @@ import type {
   ShelterRecommendation
 } from '../../shared/contracts';
 import {
+  computeCommandCentreTelemetry,
   computeTriageRecommendation,
   detectDuplicateIncidents,
   evaluateDelayAlerts,
@@ -83,7 +87,24 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
   const [bcSeverity, setBcSeverity] = useState<SeverityLevel>('high');
   const [bcCategory, setBcCategory] = useState<EmergencyCategory>('flood');
 
+  // Phase 1 incident filters
+  const [filterPriority, setFilterPriority] = useState<PriorityLevel | 'ALL'>('ALL');
+  const [filterCategory, setFilterCategory] = useState<EmergencyCategory | 'ALL'>('ALL');
+  const [filterStatus, setFilterStatus] = useState<RescueStatus | 'ALL'>('ALL');
+
   const sortedIncidents = useMemo(() => sortIncidentsByPriority(incidents), [incidents]);
+  const filteredIncidents = useMemo(
+    () =>
+      sortedIncidents.filter((inc) => {
+        const pri = inc.priority ?? 'P2_HIGH';
+        if (filterPriority !== 'ALL' && pri !== filterPriority) return false;
+        if (filterCategory !== 'ALL' && inc.category !== filterCategory) return false;
+        if (filterStatus !== 'ALL' && inc.rescueStatus !== filterStatus) return false;
+        return true;
+      }),
+    [sortedIncidents, filterPriority, filterCategory, filterStatus]
+  );
+
   const activeIncidents = useMemo(
     () => sortedIncidents.filter((i) => i.rescueStatus !== 'resolved' && !i.mergedIntoIncidentId),
     [sortedIncidents]
@@ -91,10 +112,11 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
 
   const selectedIncident: Incident | undefined = useMemo(
     () =>
+      filteredIncidents.find((i) => i.id === selectedId) ??
       sortedIncidents.find((i) => i.id === selectedId) ??
       activeIncidents[0] ??
       sortedIncidents[0],
-    [sortedIncidents, activeIncidents, selectedId]
+    [filteredIncidents, sortedIncidents, activeIncidents, selectedId]
   );
 
   const triage = useMemo(() => {
@@ -102,10 +124,18 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
     return computeTriageRecommendation(selectedIncident, incidents, resources);
   }, [selectedIncident, incidents, resources]);
 
+  const commandTelemetry = useMemo(
+    () => computeCommandCentreTelemetry(incidents, resources),
+    [incidents, resources]
+  );
   const duplicates = useMemo(() => detectDuplicateIncidents(incidents), [incidents]);
   const delayAlerts = useMemo(() => evaluateDelayAlerts(incidents), [incidents]);
   const availableResources = useMemo(
     () => resources.filter((r) => r.status === 'available'),
+    [resources]
+  );
+  const unavailableResources = useMemo(
+    () => resources.filter((r) => r.status !== 'available'),
     [resources]
   );
 
@@ -172,6 +202,37 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
       showToast(`Dispatched ${res.resource.name} to ${res.incident.id}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Dispatch conflict', true);
+    }
+  };
+
+  const handleReallocate = async (resourceId: string) => {
+    if (!selectedIncident) return;
+    try {
+      const res = await commandService.reallocateResourceTransaction(
+        selectedIncident.id,
+        resourceId,
+        currentUser.displayName
+      );
+      showToast(
+        res.previousIncident
+          ? `Reallocated ${res.resource.name} from ${res.previousIncident.id} to ${res.targetIncident.id} (${res.previousIncident.id} now unassigned)`
+          : `Assigned ${res.resource.name} to ${res.targetIncident.id}`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Reallocation failed', true);
+    }
+  };
+
+  const handleSimulateShortage = async () => {
+    try {
+      const result = await commandService.simulateResourceShortageScenario();
+      setSelectedId(result.criticalIncident.id);
+      setSubTab('queue');
+      showToast(
+        `Shortage simulated: ${result.criticalIncident.id} arrived with all medical/USAR units deployed`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Simulation failed', true);
     }
   };
 
@@ -271,6 +332,15 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
           )}
           <button
             type="button"
+            onClick={() => void handleSimulateShortage()}
+            data-testid="simulate-shortage-btn"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-500/20"
+          >
+            <ArrowRightLeft className="h-3.5 w-3.5 text-red-400" />
+            <span>Simulate Shortage</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               void commandService.seedDemoScenario().then(() => refreshData());
             }}
@@ -282,6 +352,73 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
           </button>
         </div>
       </div>
+
+      {/* S.H.I.E.L.D. Emergency Command Centre Global Threat & Shortage Banner */}
+      <section
+        data-testid="shield-command-centre"
+        className={`rounded-2xl border p-4 ${
+          commandTelemetry.threatLevel === 'Critical'
+            ? 'border-red-500/50 bg-red-500/[0.08]'
+            : commandTelemetry.threatLevel === 'Elevated'
+              ? 'border-amber-500/40 bg-amber-500/[0.07]'
+              : 'border-white/[0.06] bg-[#0E1219]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <ShieldAlert
+              className={`h-5 w-5 ${
+                commandTelemetry.threatLevel === 'Critical'
+                  ? 'text-red-400'
+                  : commandTelemetry.threatLevel === 'Elevated'
+                    ? 'text-amber-400'
+                    : 'text-emerald-400'
+              }`}
+            />
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                S.H.I.E.L.D. Emergency Command Centre
+              </p>
+              <p className="text-sm font-bold text-white">
+                Global Threat Level:{' '}
+                <span
+                  data-testid="global-threat-level"
+                  className={
+                    commandTelemetry.threatLevel === 'Critical'
+                      ? 'text-red-400'
+                      : commandTelemetry.threatLevel === 'Elevated'
+                        ? 'text-amber-300'
+                        : 'text-emerald-400'
+                  }
+                >
+                  {commandTelemetry.threatLevel}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+            <span>{commandTelemetry.threatReason}</span>
+            <span className="rounded-full border border-white/[0.08] bg-black/30 px-2.5 py-0.5 font-mono text-[11px]">
+              Deployed {commandTelemetry.deployedResourcesCount}/{resources.length}
+            </span>
+          </div>
+        </div>
+
+        {commandTelemetry.shortageWarnings.length > 0 && (
+          <div
+            data-testid="shortage-warnings-panel"
+            className="mt-3 space-y-1 rounded-xl border border-red-500/30 bg-black/35 px-3 py-2 text-xs text-red-200"
+          >
+            {commandTelemetry.shortageWarnings.map((w, idx) => (
+              <p key={idx} className="flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span>{w}</span>
+              </p>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Minimal KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -434,63 +571,136 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
 
       {/* Sub-Tab Content */}
       {subTab === 'queue' && (
-        <div className="grid gap-4 lg:grid-cols-12">
-          {/* Priority Queue List */}
-          <div className="space-y-2.5 lg:col-span-5">
-            {sortedIncidents.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-aegis-border p-8 text-center text-xs text-slate-400">
-                No SOS incidents yet. Submit one in Citizen Portal or click Seed Demo Scenario.
-              </div>
-            ) : (
-              sortedIncidents.map((inc) => {
-                const isSelected = selectedIncident?.id === inc.id;
-                const pri = inc.priority ?? 'P2_HIGH';
-                return (
-                  <button
-                    key={inc.id}
-                    type="button"
-                    onClick={() => setSelectedId(inc.id)}
-                    data-testid={`queue-item-${inc.id}`}
-                    className={`w-full rounded-2xl border p-3.5 text-left transition-colors ${
-                      isSelected
-                        ? 'border-sky-400 bg-sky-950/35'
-                        : 'border-aegis-border bg-aegis-card hover:bg-slate-800/70'
-                    } ${inc.mergedIntoIncidentId ? 'opacity-50' : ''}`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${PRIORITY_STYLES[pri]}`}
-                        >
-                          {pri}
-                        </span>
-                        <span className="font-mono text-xs font-bold text-white">{inc.id}</span>
-                        {inc.sourceChannel === 'blackout_qr_relay' && (
-                          <Radio className="h-3.5 w-3.5 text-purple-300" />
-                        )}
-                      </div>
-                      <DeliveryStateBadge state={inc.deliveryState} compact />
-                    </div>
-
-                    <div className="mt-2 flex items-center justify-between text-xs">
-                      <span className="font-semibold uppercase text-slate-200">
-                        {inc.category} • Sev {inc.severityScore}/10
-                      </span>
-                      <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
-                        {inc.rescueStatus.replace('_', ' ')}
-                      </span>
-                    </div>
-
-                    {inc.description && (
-                      <p className="mt-1.5 line-clamp-2 text-[11px] text-slate-400">
-                        {inc.description}
-                      </p>
-                    )}
-                  </button>
-                );
-              })
+        <div className="space-y-3">
+          {/* Phase 1 Incident Filters */}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] bg-[#0E1219] px-3 py-2 text-xs">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+              <Filter className="h-3.5 w-3.5" /> Filters:
+            </span>
+            <select
+              value={filterPriority}
+              onChange={(e) => setFilterPriority(e.target.value as PriorityLevel | 'ALL')}
+              data-testid="filter-priority"
+              className="rounded-lg border border-white/[0.08] bg-[#080A0F] px-2 py-1 text-[11px] text-slate-200"
+            >
+              <option value="ALL">All Priorities</option>
+              {PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value as EmergencyCategory | 'ALL')}
+              data-testid="filter-category"
+              className="rounded-lg border border-white/[0.08] bg-[#080A0F] px-2 py-1 text-[11px] text-slate-200"
+            >
+              <option value="ALL">All Categories</option>
+              <option value="medical">Medical</option>
+              <option value="trapped">Trapped</option>
+              <option value="fire">Fire</option>
+              <option value="flood">Flood</option>
+              <option value="earthquake">Earthquake</option>
+              <option value="violence">Safety / Threat</option>
+              <option value="supplies">Supplies</option>
+              <option value="other">Other</option>
+            </select>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value as RescueStatus | 'ALL')}
+              data-testid="filter-status"
+              className="rounded-lg border border-white/[0.08] bg-[#080A0F] px-2 py-1 text-[11px] text-slate-200"
+            >
+              <option value="ALL">All Statuses</option>
+              {RESCUE_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s.replace('_', ' ')}
+                </option>
+              ))}
+            </select>
+            {(filterPriority !== 'ALL' || filterCategory !== 'ALL' || filterStatus !== 'ALL') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterPriority('ALL');
+                  setFilterCategory('ALL');
+                  setFilterStatus('ALL');
+                }}
+                className="text-[11px] text-orange-400 hover:underline"
+              >
+                Reset
+              </button>
             )}
           </div>
+
+          <div className="grid gap-4 lg:grid-cols-12">
+            {/* Priority Queue List */}
+            <div className="space-y-2.5 lg:col-span-5">
+              {filteredIncidents.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-aegis-border p-8 text-center text-xs text-slate-400">
+                  No matching SOS incidents. Submit one in Citizen Portal, adjust filters, or click
+                  Seed Demo Scenario.
+                </div>
+              ) : (
+                filteredIncidents.map((inc) => {
+                  const isSelected = selectedIncident?.id === inc.id;
+                  const pri = inc.priority ?? 'P2_HIGH';
+                  return (
+                    <button
+                      key={inc.id}
+                      type="button"
+                      onClick={() => setSelectedId(inc.id)}
+                      data-testid={`queue-item-${inc.id}`}
+                      className={`w-full rounded-2xl border p-3.5 text-left transition-colors ${
+                        isSelected
+                          ? 'border-orange-500/60 bg-[#18130E]'
+                          : 'border-white/[0.06] bg-[#0E1219] hover:border-white/[0.14]'
+                      } ${inc.mergedIntoIncidentId ? 'opacity-50' : ''}`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${PRIORITY_STYLES[pri]}`}
+                          >
+                            {pri}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-white">{inc.id}</span>
+                          {inc.sourceChannel === 'blackout_qr_relay' && (
+                            <Radio className="h-3.5 w-3.5 text-purple-300" />
+                          )}
+                        </div>
+                        <DeliveryStateBadge state={inc.deliveryState} compact />
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between text-xs">
+                        <span className="font-semibold uppercase text-slate-200">
+                          {inc.category} • Sev {inc.severityScore}/10
+                        </span>
+                        <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                          {inc.assignedUnit ?? inc.rescueStatus.replace('_', ' ')}
+                        </span>
+                      </div>
+
+                      {!inc.assignedUnitId && inc.wasDeallocatedFromUnit && (
+                        <p
+                          data-testid={`unassigned-warning-${inc.id}`}
+                          className="mt-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[10px] font-semibold text-amber-200"
+                        >
+                          ⚠ Left without resource ({inc.wasDeallocatedFromUnit} reallocated)
+                        </p>
+                      )}
+
+                      {inc.description && (
+                        <p className="mt-1.5 line-clamp-2 text-[11px] text-slate-400">
+                          {inc.description}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
 
           {/* Selected Incident Command & Intelligence Inspector */}
           <div className="lg:col-span-7">
@@ -562,6 +772,18 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
                   )}
                 </div>
 
+                {!selectedIncident.assignedUnitId && selectedIncident.wasDeallocatedFromUnit && (
+                  <div
+                    role="alert"
+                    data-testid={`unassigned-detail-warning-${selectedIncident.id}`}
+                    className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200"
+                  >
+                    <strong>Resource Reallocated:</strong> {selectedIncident.wasDeallocatedFromUnit}{' '}
+                    was moved to a higher-priority incident. This incident currently has no assigned
+                    unit.
+                  </div>
+                )}
+
                 {/* Confirm / Override Priority */}
                 {canActAsResponder && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -626,6 +848,67 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
                     </div>
                   )}
                 </div>
+
+                {/* Unavailable / Deployed Resources & Emergency Reallocation (Phase 2) */}
+                {unavailableResources.length > 0 && (
+                  <div
+                    data-testid="unavailable-resources-list"
+                    className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/[0.05] p-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-amber-200">
+                        Unavailable / Deployed Resources ({unavailableResources.length})
+                      </h4>
+                      <span className="text-[10px] text-slate-400">
+                        Reallocate from lower-priority incidents without double assignment
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {unavailableResources.map((unit) => {
+                        const assignedInc = incidents.find(
+                          (i) => i.id === unit.assignedIncidentId
+                        );
+                        const alreadyHere = unit.assignedIncidentId === selectedIncident.id;
+                        const canReallocateHere =
+                          canActAsResponder && unit.status !== 'maintenance' && !alreadyHere;
+                        return (
+                          <div
+                            key={unit.id}
+                            data-testid={`unavailable-unit-${unit.id}`}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/30 px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-white">
+                                {unit.name}{' '}
+                                <span className="font-mono text-[10px] uppercase text-amber-300">
+                                  ({unit.status})
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {unit.status === 'maintenance'
+                                  ? 'Offline for maintenance'
+                                  : assignedInc
+                                    ? `Assigned to ${assignedInc.id} (${assignedInc.priority ?? 'P2_HIGH'} • ${assignedInc.category})`
+                                    : `Assigned to ${unit.assignedIncidentId ?? 'active task'}`}
+                              </p>
+                            </div>
+                            {canReallocateHere && (
+                              <button
+                                type="button"
+                                onClick={() => void handleReallocate(unit.id)}
+                                data-testid={`reallocate-btn-${unit.id}`}
+                                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500"
+                              >
+                                <ArrowRightLeft className="h-3 w-3" />
+                                <span>Reallocate Here</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Rescue Status Controls */}
                 {canActAsResponder && (
@@ -700,6 +983,7 @@ export const ResponderDashboard: React.FC<{ initialSubTab?: CommandSubTab }> = (
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
 
