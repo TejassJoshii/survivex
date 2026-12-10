@@ -1,18 +1,23 @@
 {
-  "name": "AEGIS Citizen Portal",
-  "short_name": "AEGIS SOS",
-  "description": "Offline-capable emergency SOS, LifeGuard AI triage, Rescue Tracker, and Blackout Protocol QR relay.",
+  "id": "/",
+  "name": "SURVIVEX — Adaptive Emergency Grid & Incident System",
+  "short_name": "SURVIVEX",
+  "description": "Offline emergency coordination and Pune disaster exercise",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#090D16",
-  "theme_color": "#EF4444",
-  "orientation": "portrait-primary",
+  "theme_color": "#11161c",
+  "background_color": "#0d1116",
   "icons": [
     {
-      "src": "/aegis-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/survivex-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/survivex-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
     }
   ]
 }

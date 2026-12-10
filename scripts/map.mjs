@@ -1,0 +1,12 @@
+// Deterministic training-map artwork. Coordinates are schematic.
+import { writeFileSync } from 'node:fs'
+let n=633;const random=()=>((n=(n*1664525+1013904223)>>>0)/4294967296)
+let map='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="none"><rect width="1600" height="1000" fill="#19232b"/>'
+for(let j=-1;j<5;j++)for(let k=-1;k<6;k++){const x=k*325,y=j*265,id='district'+(j+1)+(k+1);map+='<defs><clipPath id="'+id+'"><path d="M'+x+' '+y+'l299 -22 39 240 -313 46z"/></clipPath></defs><g clip-path="url(#'+id+')"><g transform="rotate('+(random()*66-33)+' '+(x+140)+' '+(y+110)+')">'
+ for(let row=-4;row<17;row++){const dx=random()*28;for(let col=-3;col<13;col++){map+='<rect x="'+(x+col*38+dx).toFixed(0)+'" y="'+(y+row*22)+'" width="'+(22+random()*11).toFixed(0)+'" height="'+(13+random()*5).toFixed(0)+'" rx="1" fill="'+['#242e34','#273138','#202f32','#1f2a30'][Math.floor(random()*4)]+'" stroke="#39454b" stroke-width="1.5"/>'}}map+='</g></g>'}
+map+='<g fill="#243a32" stroke="#3c5044"><path d="M120 140l180 -62 73 93 -99 57 -114 5z"/><path d="M774 731l122 -66 69 57 -55 88 -113 13z"/><path d="M1027 277l115 -62 116 45 -24 86 -144 -22z"/></g>'
+const roads=['M-100 50 Q150 240 360 256 T740 460 T1040 578 T1700 731','M-50 830 Q140 730 303 703 T650 530 T998 448 T1660 290','M196 -80 Q312 100 368 256 T501 492 T660 788 L711 1100','M939 -50 Q879 140 844 278 T736 503 T754 757 L880 1100','M1400 -20 Q1290 202 1228 352 T1142 509 T985 724 L940 1060','M-40 475 Q156 421 328 412 T571 330 T835 288 T1122 208 L1640 83','M-10 949 Q260 813 480 827 T863 783 T1192 728 T1620 660','M-40 181 Q254 290 292 465 T415 724 T491 1060','M643 -50 Q654 154 774 184 T1030 333 T1252 537 T1630 550','M-40 602 Q168 572 310 598 T663 671 T944 636 T1510 835']
+for(const d of roads)map+='<path d="'+d+'" fill="none" stroke="#11191e" stroke-width="8"/><path d="'+d+'" fill="none" stroke="#687076" stroke-width="3"/>'
+const river='M-60 210 C155 136 155 400 350 382 S520 452 642 444 S791 266 911 313 S1047 459 1201 402 S1400 251 1650 301'
+map+='<path d="'+river+'" fill="none" stroke="#385563" stroke-width="32"/><path d="'+river+'" fill="none" stroke="#263f50" stroke-width="25"/><path d="M381 -50Q408 70 555 182T694 427" fill="none" stroke="#29434e" stroke-width="17"/></svg>'
+writeFileSync('public/pune-schematic.svg',map)

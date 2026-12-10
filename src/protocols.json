@@ -1,0 +1,476 @@
+[
+  {
+    "id": "Trapped",
+    "label": {
+      "en": "Trapped",
+      "hi": "मलबे में फँसा",
+      "mr": "ढिगाऱ्यात अडकलो"
+    },
+    "keywords": [
+      "trapped",
+      "debris",
+      "फँस",
+      "अडकल"
+    ],
+    "instructions": {
+      "en": "Cover your nose and mouth against dust. Tap a pipe or wall to signal your position.",
+      "hi": "धूल से बचने के लिए नाक और मुँह ढकें। संकेत देने के लिए पाइप या दीवार थपथपाएँ।",
+      "mr": "धुळीपासून नाक आणि तोंड झाका. जागा कळवण्यासाठी पाइप किंवा भिंतीवर टकटक करा."
+    },
+    "question": {
+      "en": "Is anyone bleeding heavily?",
+      "hi": "क्या किसी को बहुत खून बह रहा है?",
+      "mr": "कोणाला खूप रक्तस्राव होत आहे का?"
+    },
+    "decisionRules": {
+      "yes": "Severe bleeding",
+      "no": "continue"
+    },
+    "resource": "rescue",
+    "source": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/earthquake.html",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Severe bleeding"
+    ]
+  },
+  {
+    "id": "Earthquake",
+    "label": {
+      "en": "Earthquake",
+      "hi": "भूकंप",
+      "mr": "भूकंप"
+    },
+    "keywords": [
+      "earthquake",
+      "shaking",
+      "भूकंप"
+    ],
+    "instructions": {
+      "en": "Indoors during shaking, drop low. Shelter under sturdy furniture and hold on until shaking stops.",
+      "hi": "अंदर हों तो झुकें। मजबूत मेज के नीचे जाएँ और झटके थमने तक पकड़कर रहें।",
+      "mr": "आत असल्यास खाली वाका. भक्कम टेबलाखाली जा आणि हादरे थांबेपर्यंत धरून रहा."
+    },
+    "question": {
+      "en": "Is anyone trapped after the shaking?",
+      "hi": "क्या झटकों के बाद कोई फँसा है?",
+      "mr": "हादऱ्यांनंतर कोणी अडकले आहे का?"
+    },
+    "decisionRules": {
+      "yes": "Trapped",
+      "no": "continue"
+    },
+    "resource": "rescue",
+    "source": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/earthquake.html",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Trapped"
+    ]
+  },
+  {
+    "id": "Building collapse",
+    "label": {
+      "en": "Building collapse",
+      "hi": "इमारत ढहना",
+      "mr": "इमारत कोसळणे"
+    },
+    "keywords": [
+      "collapse",
+      "ढह",
+      "कोसळ"
+    ],
+    "instructions": {
+      "en": "Keep clear of damaged structures. If trapped, cover your mouth and signal by tapping.",
+      "hi": "क्षतिग्रस्त इमारतों से दूर रहें। फँसे हों तो मुँह ढकें और थपथपाकर संकेत दें।",
+      "mr": "नुकसान झालेल्या इमारतींपासून दूर रहा. अडकले असाल तर तोंड झाका आणि टकटक करून खूण करा."
+    },
+    "question": {
+      "en": "Is anyone trapped in the debris?",
+      "hi": "क्या कोई मलबे में फँसा है?",
+      "mr": "कोणी ढिगाऱ्यात अडकले आहे का?"
+    },
+    "decisionRules": {
+      "yes": "Trapped",
+      "no": "continue"
+    },
+    "resource": "rescue",
+    "source": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/earthquake.html",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Trapped"
+    ]
+  },
+  {
+    "id": "Severe bleeding",
+    "label": {
+      "en": "Severe bleeding",
+      "hi": "गंभीर रक्तस्राव",
+      "mr": "गंभीर रक्तस्राव"
+    },
+    "keywords": [
+      "bleed",
+      "खून",
+      "रक्त"
+    ],
+    "instructions": {
+      "en": "Call emergency services. Press a clean cloth firmly on the wound. If an object is embedded, press around it and leave it in place.",
+      "hi": "आपात सहायता बुलाएँ। साफ कपड़े से घाव पर लगातार दबाव दें। वस्तु धँसी हो तो उसे वहीं छोड़ें और आसपास दबाएँ।",
+      "mr": "आपत्कालीन मदत बोलवा. स्वच्छ कापडाने जखमेवर सतत दाब द्या. वस्तू रुतली असेल तर ती जागीच ठेवून आजूबाजूला दाब द्या."
+    },
+    "question": {
+      "en": "Is anyone struggling to breathe?",
+      "hi": "क्या किसी को साँस लेने में कठिनाई है?",
+      "mr": "कोणाला श्वास घेण्यास त्रास होतोय का?"
+    },
+    "decisionRules": {
+      "yes": "Difficulty breathing",
+      "no": "continue"
+    },
+    "resource": "medical",
+    "source": "https://www.redcross.org/take-a-class/resources/learn-first-aid/bleeding-life-threatening-external",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Difficulty breathing"
+    ]
+  },
+  {
+    "id": "Fire and smoke",
+    "label": {
+      "en": "Fire and smoke",
+      "hi": "आग और धुआँ",
+      "mr": "आग आणि धूर"
+    },
+    "keywords": [
+      "fire",
+      "smoke",
+      "आग",
+      "धुआँ",
+      "धूर"
+    ],
+    "instructions": {
+      "en": "If you can escape, leave the building and stay outside. Stay low beneath smoke on the way out. Call emergency services from outside.",
+      "hi": "सुरक्षित निकास हो तो बाहर निकलें और बाहर रहें। धुएँ के नीचे झुककर निकलें। बाहर से मदद बुलाएँ।",
+      "mr": "सुरक्षित मार्ग असल्यास बाहेर पडा आणि बाहेरच रहा. धुराखालून वाकून बाहेर पडा. बाहेरून मदत बोलवा."
+    },
+    "question": {
+      "en": "Is anyone struggling to breathe?",
+      "hi": "क्या किसी को साँस लेने में कठिनाई है?",
+      "mr": "कोणाला श्वास घेण्यास त्रास होतोय का?"
+    },
+    "decisionRules": {
+      "yes": "Difficulty breathing",
+      "no": "continue"
+    },
+    "resource": "fire",
+    "source": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/fire/if-a-fire-starts.html",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Difficulty breathing"
+    ]
+  },
+  {
+    "id": "Flood",
+    "label": {
+      "en": "Flood",
+      "hi": "बाढ़",
+      "mr": "पूर"
+    },
+    "keywords": [
+      "flood",
+      "बाढ़",
+      "पूर"
+    ],
+    "instructions": {
+      "en": "Move to higher ground if you can do so safely. Avoid walking or driving through floodwater.",
+      "hi": "सुरक्षित हो तो ऊँचे स्थान पर जाएँ। बाढ़ के पानी में चलने या गाड़ी चलाने से बचें।",
+      "mr": "सुरक्षित असल्यास उंच जागी जा. पुराच्या पाण्यातून चालणे किंवा गाडी चालवणे टाळा."
+    },
+    "question": {
+      "en": "Do you need evacuation assistance?",
+      "hi": "क्या निकासी के लिए मदद चाहिए?",
+      "mr": "स्थलांतरासाठी मदत हवी आहे का?"
+    },
+    "decisionRules": {
+      "yes": "Evacuation",
+      "no": "continue"
+    },
+    "resource": "evacuation",
+    "source": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/flood.html",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Evacuation"
+    ]
+  },
+  {
+    "id": "Difficulty breathing",
+    "label": {
+      "en": "Difficulty breathing",
+      "hi": "साँस लेने में कठिनाई",
+      "mr": "श्वास घेण्यास त्रास"
+    },
+    "keywords": [
+      "breath",
+      "साँस",
+      "श्वास"
+    ],
+    "instructions": {
+      "en": "Call emergency services immediately. If awake, rest in a position that makes breathing easier.",
+      "hi": "तुरंत आपात सहायता बुलाएँ। होश में हों तो ऐसी स्थिति में आराम करें जिसमें साँस लेना आसान हो।",
+      "mr": "ताबडतोब आपत्कालीन मदत बोलवा. शुद्धीत असल्यास श्वास घ्यायला सोपे जाईल अशा स्थितीत विश्रांती घ्या."
+    },
+    "question": {
+      "en": "Is anyone struggling to breathe?",
+      "hi": "क्या किसी को साँस लेने में कठिनाई है?",
+      "mr": "कोणाला श्वास घेण्यास त्रास होतोय का?"
+    },
+    "decisionRules": {
+      "yes": "Difficulty breathing",
+      "no": "continue"
+    },
+    "resource": "medical",
+    "source": "https://www.redcross.org/take-a-class/resources/learn-first-aid/respiratory-distress-trouble-breathing",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Difficulty breathing"
+    ]
+  },
+  {
+    "id": "Unable to move",
+    "label": {
+      "en": "Unable to move",
+      "hi": "हिल नहीं सकता",
+      "mr": "हालचाल करता येत नाही"
+    },
+    "keywords": [
+      "unable to move",
+      "cannot move",
+      "हिल नहीं",
+      "हालचाल"
+    ],
+    "instructions": {
+      "en": "If neck or back injury is possible, keep still unless immediate danger requires moving. Tell emergency services where you are.",
+      "hi": "गर्दन या पीठ में चोट हो सकती है तो तत्काल खतरे के अलावा स्थिर रहें। सहायता कर्मियों को स्थान बताएँ।",
+      "mr": "मानेला किंवा पाठीला इजा असू शकते तर तातडीचा धोका वगळता स्थिर रहा. मदत पथकाला ठिकाण सांगा."
+    },
+    "question": {
+      "en": "Is there heavy bleeding?",
+      "hi": "क्या बहुत खून बह रहा है?",
+      "mr": "खूप रक्तस्राव होत आहे का?"
+    },
+    "decisionRules": {
+      "yes": "Severe bleeding",
+      "no": "continue"
+    },
+    "resource": "rescue",
+    "source": "https://www.redcross.org/take-a-class/resources/learn-first-aid/muscle-bone-joint-injury",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Severe bleeding"
+    ]
+  },
+  {
+    "id": "Burns",
+    "label": {
+      "en": "Burns",
+      "hi": "जलना",
+      "mr": "भाजणे"
+    },
+    "keywords": [
+      "burn",
+      "जलन",
+      "भाज"
+    ],
+    "instructions": {
+      "en": "For a heat burn, cool the area under cool running water for 20 minutes. Leave stuck clothing in place. Seek urgent help for large or deep burns.",
+      "hi": "गर्मी से जली त्वचा पर 20 मिनट ठंडा बहता पानी डालें। चिपके कपड़े न हटाएँ। बड़ी या गहरी जलन के लिए तुरंत मदद लें।",
+      "mr": "उष्णतेमुळे भाजलेला भाग २० मिनिटे थंड वाहत्या पाण्याखाली धरा. चिकटलेले कपडे तसेच ठेवा. मोठ्या किंवा खोल भाजल्यास तातडीने मदत घ्या."
+    },
+    "question": {
+      "en": "Is anyone struggling to breathe?",
+      "hi": "क्या किसी को साँस लेने में कठिनाई है?",
+      "mr": "कोणाला श्वास घेण्यास त्रास होतोय का?"
+    },
+    "decisionRules": {
+      "yes": "Difficulty breathing",
+      "no": "continue"
+    },
+    "resource": "medical",
+    "source": "https://www.nhs.uk/conditions/burns-and-scalds/",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Difficulty breathing"
+    ]
+  },
+  {
+    "id": "Suspected fracture",
+    "label": {
+      "en": "Suspected fracture",
+      "hi": "हड्डी में संभावित चोट",
+      "mr": "हाडाला संभाव्य दुखापत"
+    },
+    "keywords": [
+      "fracture",
+      "broken bone",
+      "हड्डी",
+      "हाड"
+    ],
+    "instructions": {
+      "en": "Rest the injured part in the position found. Avoid straightening it. Seek medical care.",
+      "hi": "चोट वाले अंग को उसी स्थिति में आराम दें। उसे सीधा करने से बचें। चिकित्सा सहायता लें।",
+      "mr": "दुखापत झालेला भाग त्याच स्थितीत स्थिर ठेवा. तो सरळ करणे टाळा. वैद्यकीय मदत घ्या."
+    },
+    "question": {
+      "en": "Is there heavy bleeding?",
+      "hi": "क्या बहुत खून बह रहा है?",
+      "mr": "खूप रक्तस्राव होत आहे का?"
+    },
+    "decisionRules": {
+      "yes": "Severe bleeding",
+      "no": "continue"
+    },
+    "resource": "medical",
+    "source": "https://www.redcross.org/take-a-class/resources/learn-first-aid/muscle-bone-joint-injury",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Severe bleeding"
+    ]
+  },
+  {
+    "id": "Power outage",
+    "label": {
+      "en": "Power outage",
+      "hi": "बिजली गुल",
+      "mr": "वीज खंडित"
+    },
+    "keywords": [
+      "power outage",
+      "blackout",
+      "बिजली",
+      "वीज"
+    ],
+    "instructions": {
+      "en": "Use a flashlight for lighting. Keep generators outdoors away from doors, windows and vents.",
+      "hi": "रोशनी के लिए टॉर्च का उपयोग करें। जनरेटर बाहर दरवाजों, खिड़कियों और हवा के रास्तों से दूर रखें।",
+      "mr": "प्रकाशासाठी टॉर्च वापरा. जनरेटर घराबाहेर दरवाजे, खिडक्या आणि हवेच्या मार्गांपासून दूर ठेवा."
+    },
+    "question": {
+      "en": "Has a fire or smoke appeared?",
+      "hi": "क्या आग या धुआँ दिखाई दे रहा है?",
+      "mr": "आग किंवा धूर दिसत आहे का?"
+    },
+    "decisionRules": {
+      "yes": "Fire and smoke",
+      "no": "continue"
+    },
+    "resource": "supply",
+    "source": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/power-outage.html",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Fire and smoke"
+    ]
+  },
+  {
+    "id": "Evacuation",
+    "label": {
+      "en": "Evacuation",
+      "hi": "निकासी",
+      "mr": "स्थलांतर"
+    },
+    "keywords": [
+      "evacuat",
+      "निकासी",
+      "स्थलांतर"
+    ],
+    "instructions": {
+      "en": "Follow evacuation orders and routes issued by local authorities. Check shelter availability before travel when possible.",
+      "hi": "स्थानीय प्रशासन के निकासी आदेशों और मार्गों का पालन करें। संभव हो तो निकलने से पहले आश्रय की उपलब्धता जाँचें।",
+      "mr": "स्थानिक प्रशासनाचे स्थलांतर आदेश आणि मार्ग पाळा. शक्य असल्यास बाहेर पडण्यापूर्वी निवाऱ्याची उपलब्धता तपासा."
+    },
+    "question": {
+      "en": "Is anyone unable to move?",
+      "hi": "क्या कोई हिल नहीं पा रहा है?",
+      "mr": "कोणाला हालचाल करता येत नाही का?"
+    },
+    "decisionRules": {
+      "yes": "Unable to move",
+      "no": "continue"
+    },
+    "resource": "evacuation",
+    "source": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/flood.html",
+    "reviewDate": "2026-12-09",
+    "clinicalReview": "pending",
+    "safetyWarning": {
+      "en": "Follow local emergency service instructions when available.",
+      "hi": "उपलब्ध होने पर स्थानीय आपात सेवा के निर्देश मानें।",
+      "mr": "उपलब्ध असल्यास स्थानिक आपत्कालीन सेवेच्या सूचना पाळा."
+    },
+    "escalationIndicators": [
+      "Unable to move"
+    ]
+  }
+]

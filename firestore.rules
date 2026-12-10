@@ -1,87 +1,32 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function userRole() {
-      return isSignedIn()
-        ? (
-            request.auth.token.role != null
-              ? request.auth.token.role
-              : get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
-          )
-        : 'citizen';
-    }
-
-    function isResponderOrCommander() {
-      return isSignedIn() && (userRole() == 'responder' || userRole() == 'commander');
-    }
-
-    function isCommander() {
-      return isSignedIn() && userRole() == 'commander';
-    }
-
-    function isShelterCoordinator() {
-      return isSignedIn() && (userRole() == 'shelter_coordinator' || userRole() == 'commander');
-    }
-
-    // Citizen devices can submit SOS without mandatory account registration,
-    // or read incidents matching their originDeviceId. Responders/commanders manage triage & dispatch.
-    match /incidents/{incidentId} {
-      allow create: if request.resource.data.id == incidentId
-        && request.resource.data.severityScore >= 1
-        && request.resource.data.severityScore <= 10
-        && request.resource.data.deliveryState != 'acknowledged_by_responder';
-
-      allow read: if isResponderOrCommander()
-        || (isSignedIn() && resource.data.originDeviceId == request.auth.uid);
-
-      allow update: if isResponderOrCommander()
-        || (
-          // Citizen / Blackout relay updates cannot forge responder acknowledgment or unit dispatch
-          request.resource.data.deliveryState != 'acknowledged_by_responder'
-          && request.resource.data.assignedUnit == resource.data.assignedUnit
-          && request.resource.data.originDeviceId == resource.data.originDeviceId
-        );
-
-      allow delete: if isCommander();
-    }
-
-    // Rescue units: readable by authenticated personnel, transactional updates by responders/commanders
-    match /resources/{resourceId} {
-      allow read: if isResponderOrCommander();
-      allow create, delete: if isCommander();
-      allow update: if isResponderOrCommander()
-        && request.resource.data.version == resource.data.version + 1;
-    }
-
-    // Incident communication messages
-    match /messages/{messageId} {
-      allow read: if isSignedIn() || isResponderOrCommander();
-      allow create: if request.resource.data.id == messageId
-        && request.resource.data.body.size() > 0
-        && request.resource.data.body.size() <= 1000;
-      allow update, delete: if isCommander();
-    }
-
-    // Emergency broadcasts: readable by all citizens, writable only by commanders
-    match /broadcasts/{broadcastId} {
-      allow read: if true;
-      allow create, update, delete: if isCommander();
-    }
-
-    // Member 3 shelters: readable by all citizens (including offline sync), writable by coordinators
-    match /shelters/{shelterId} {
-      allow read: if true;
-      allow create, update, delete: if isShelterCoordinator();
-    }
-
-    // User role directory
-    match /users/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || isCommander());
-      allow write: if isCommander();
-    }
+ match /databases/{database}/documents {
+  function signed(){ return request.auth != null; }
+  function role(r){ return signed() && request.auth.token.get('role','citizen') == r; }
+  function command(){ return role('admin') || role('responder'); }
+  function shelterStaff(){ return command() || role('shelter'); }
+  function text(v,n){ return v is string && v.size() <= n; }
+  function validIncident(d,id){ return d.id == id && text(d.id,64) && d.simulationId == null && text(d.type,64) && text(d.title,120) && text(d.description,1200) && text(d.area,100) && d.affectedPeople is int && d.affectedPeople >= 1 && d.affectedPeople <= 9999 && d.severityIndicators is list && d.severityIndicators.size() <= 32 && d.createdAt is int && d.updatedAt is int && (d.location == null || (d.location is list && d.location.size() == 2 && d.location[0] is number && d.location[0] >= -90 && d.location[0] <= 90 && d.location[1] is number && d.location[1] >= -180 && d.location[1] <= 180)) && text(d.get('image',''),410000) && text(d.get('profile',''),500) && text(d.get('contact',''),100); }
+  match /incidents/{id} {
+   allow read: if command() || (signed() && resource.data.reporterId == request.auth.uid);
+   allow create: if signed() && validIncident(request.resource.data,id)
+    && request.resource.data.keys().hasOnly(['id','reporterId','type','title','description','area','location','locationTimestamp','locationAccuracy','battery','profile','contact','image','affectedPeople','severityIndicators','suggestedPriority','status','transmissionStatus','assignedUnits','messages','createdAt','updatedAt','source','simulationId'])
+    && request.resource.data.reporterId == request.auth.uid && request.resource.data.status == 'Reported' && request.resource.data.assignedUnits == [] && request.resource.data.messages == [] && request.resource.data.transmissionStatus == 'Server received';
+   allow update: if validIncident(request.resource.data,id) && request.resource.data.reporterId == resource.data.reporterId && (command() ||
+    (signed() && resource.data.reporterId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['description','type','title','area','location','locationAccuracy','locationTimestamp','severityIndicators','suggestedPriority','updatedAt','battery','status'])
+    && (request.resource.data.status == resource.data.status || (resource.data.status == 'Reported' && request.resource.data.status == 'Cancelled'))));
   }
+  match /resources/{id} {allow read,write: if command();}
+  match /shelters/{id} {allow read: if signed();allow create,update: if shelterStaff() && request.resource.data.occupancy is int && request.resource.data.occupancy >= 0 && request.resource.data.capacity is int && request.resource.data.occupancy <= request.resource.data.capacity && request.resource.data.water >= 0 && request.resource.data.food >= 0 && request.resource.data.fuel >= 0 && request.resource.data.waterRate > 0 && request.resource.data.foodRate > 0 && request.resource.data.fuelRate > 0;}
+  match /hazards/{id} {allow read: if signed();allow create,update: if shelterStaff();}
+  match /alerts/{id} {allow read: if signed();allow create,update: if command() && text(request.resource.data.title,80) && text(request.resource.data.message,600) && request.resource.data.expiresAt > request.resource.data.createdAt;}
+  match /incidentEvents/{id} {allow read: if shelterStaff();allow create: if shelterStaff() && request.resource.data.actorId == request.auth.uid && text(request.resource.data.eventType,200);}
+  match /familyGroups/{code} {
+   // A random 96-bit invitation is required for direct access. Collection enumeration is denied.
+   allow get: if signed() && code.matches('[a-f0-9]{24}');
+   allow create: if signed() && code.matches('[a-f0-9]{24}') && request.resource.data.id == code && request.resource.data.keys().hasOnly(['id','members']) && request.resource.data.members.keys().hasOnly([request.auth.uid]);
+   allow update: if signed() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members']) && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid]) && request.resource.data.members.size() <= 50;
+  }
+  match /users/{uid} {allow read,write: if signed() && uid == request.auth.uid;}
+ }
 }

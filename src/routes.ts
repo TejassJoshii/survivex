@@ -1,0 +1,1 @@
+export const routes=['/','/citizen','/citizen/sos','/citizen/report','/citizen/track/:incidentId','/citizen/lifeguard','/citizen/shelters','/citizen/blackout','/citizen/family','/responder','/responder/incidents','/responder/resources','/responder/map','/responder/alerts','/responder/simulator','/shelter-admin','/shelter-admin/inventory','/shelter-admin/checkin'] as const

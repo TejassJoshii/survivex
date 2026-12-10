@@ -1,17 +1,7 @@
-# Dependencies
 node_modules/
-
-# Production build & coverage
 dist/
-coverage/
-
-# Environment & secrets
-.env
-.env.local
-.env.*.local
-
-# OS & editor files
-.DS_Store
-*.log
-.vscode/*
-!.vscode/extensions.json
+.env*
+!.env.example
+playwright-report/
+test-results/
+seed-demo.json
